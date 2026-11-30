@@ -44,7 +44,8 @@ shown as a small gauge with its reset time, like a Claude Code status line.
   For each, a shell finds the Keychain item `Claude Code-credentials` (plus
   `-<first 8 hex of sha256(folder path)>` for any folder but `~/.claude`), pulls
   `claudeAiOauth.accessToken` and `expiresAt` with `plutil`, skips an expired
-  token; once an hour per account it asks `GET /api/oauth/profile` and prints
+  token; once an hour per account, and at once when the folder's account
+  changed, it asks `GET /api/oauth/profile` and prints
   only the plan (the profile holds the email and name); then and pipes `Authorization: Bearer <token>` to `curl -H @-` with
   `anthropic-beta: oauth-2025-04-20` for `GET /api/oauth/usage`. The mod gets
   only the JSON and the HTTP status. `limits[]` maps: `session` to 5h,
@@ -55,6 +56,11 @@ shown as a small gauge with its reset time, like a Claude Code status line.
   has one, parsed only when that file changed. `primary` / `secondary` windows
   map by `window_minutes` (300 to 5h, 10080 to 7d).
 - A limit past its reset time shows 0%. Countdowns re-render every minute.
+- Account change: the shell prints first a 12-character sha256 of
+  `oauthAccount.accountUuid` and `.organizationUuid` from the folder's
+  `.claude.json` (`~/.claude.json` for `~/.claude`), and asks for the plan
+  whenever it differs from the row's `account`. A changed account never keeps
+  the old account's plan: if the profile can't be read it shows "Claude".
 - Rows are kept in localStorage (`usage-limits.v2`) and shown at start.
 - The block resizes to its content height (`layout.resize` on `props.block`,
   default `usage`).

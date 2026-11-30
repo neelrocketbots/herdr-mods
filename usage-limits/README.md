@@ -47,6 +47,9 @@ for folders other than `~/.claude`), and a shell pipes its access token to
 `curl`, which asks Anthropic's usage endpoint (`api.anthropic.com/api/oauth/usage`).
 Once an hour the same shell also asks Anthropic's profile endpoint
 (`/api/oauth/profile`) for the account's plan, and passes on only the plan name.
+It also asks at once when you log in to a different account in that folder:
+it notices from a hash of the account and organization ids in the folder's
+`.claude.json` (only the hash leaves the shell).
 The token is never stored, and never reaches the mod or a command line. The
 endpoint is undocumented, so it may change. macOS may ask once to allow
 `security` to read Claude Code's Keychain item. An expired token (Claude Code

@@ -59,24 +59,32 @@ const abbrev = (name) => { const w = name.toLowerCase().replace(/[^a-z]/g, ""); 
 // Claude Code config folders: ~/.claude and ~/.claude<anything> folders.
 const CLAUDE_DIRS = `for d in "$HOME"/.claude "$HOME"/.claude?*; do [ -d "$d" ] && printf '%s\\n' "$d"; done`;
 
-// sh -c CLAUDE_USAGE sh <config folder> <1: ask for the plan too>. Prints the
-// plan (the profile's organization.plan_display_name, e.g. "Ultra", else its
-// organization_type, e.g. "claude_team"; empty when not asked), the usage
-// JSON, then the HTTP status on its own last line. Only the plan leaves the
-// shell, not the profile (it holds your email and name). Exit 3: no login
-// there; 4: its token expired.
+// sh -c CLAUDE_USAGE sh <config folder> <1: ask for the plan too> <account seen
+// last time>. Prints the account (a hash of the signed-in account and
+// organization ids from the folder's .claude.json: ~/.claude.json for
+// ~/.claude, <folder>/.claude.json otherwise), the plan (the profile's
+// organization.plan_display_name, e.g. "Ultra", else its organization_type,
+// e.g. "claude_team"; empty when not asked; asked anyway when the account
+// differs from the one given, i.e. after logging in to another account), the
+// usage JSON, then the HTTP status on its own last line. Only the hash and
+// the plan leave the shell, not the profile or ids (they hold your email and
+// name). Exit 3: no login there; 4: its token expired.
 const CLAUDE_USAGE = `svc="Claude Code-credentials"
 [ "$1" = "$HOME/.claude" ] || svc="$svc-$(printf %s "$1" | shasum -a 256 | cut -c1-8)"
 c=$(security find-generic-password -s "$svc" -w 2>/dev/null) || exit 3
 t=$(printf %s "$c" | plutil -extract claudeAiOauth.accessToken raw -o - - 2>/dev/null) || exit 3
 e=$(printf %s "$c" | plutil -extract claudeAiOauth.expiresAt raw -o - - 2>/dev/null)
 [ -n "$e" ] && [ $(( e / 1000 )) -lt "$(date +%s)" ] && exit 4
+cfg="$1/.claude.json"; [ "$1" = "$HOME/.claude" ] && cfg="$HOME/.claude.json"
+a=$( { plutil -extract oauthAccount.accountUuid raw -o - "$cfg"; plutil -extract oauthAccount.organizationUuid raw -o - "$cfg"; } 2>/dev/null | shasum -a 256 | cut -c1-12)
+ask=$2; [ "$a" = "$3" ] || ask=1
 p=""
-if [ "$2" = 1 ]; then
+if [ "$ask" = 1 ]; then
   prof=$(printf 'Authorization: Bearer %s\n' "$t" | curl -sS --max-time 10 -H @- -H 'anthropic-beta: oauth-2025-04-20' https://api.anthropic.com/api/oauth/profile)
   p=$(printf %s "$prof" | plutil -extract organization.plan_display_name raw -o - - 2>/dev/null) || p=""
   [ -n "$p" ] || p=$(printf %s "$prof" | plutil -extract organization.organization_type raw -o - - 2>/dev/null) || p=""
 fi
+printf '%s\n' "$a"
 printf '%s\n' "$p" | tr -d '\t'
 printf 'Authorization: Bearer %s\\n' "$t" | curl -sS --max-time 10 -H @- -H 'anthropic-beta: oauth-2025-04-20' -w '\\n%{http_code}' https://api.anthropic.com/api/oauth/usage`;
 
@@ -174,17 +182,19 @@ export default class UsageLimits extends View {
         if (Date.now() < (this.waitUntil[dir] ?? 0)) return;
         const old = this.rows[`claude:${dir}`];
         const askPlan = !old?.plan || Date.now() - (old.planAt ?? 0) > PLAN_MS;
-        const u = await exec("sh", ["-c", CLAUDE_USAGE, "sh", dir, askPlan ? "1" : "0"], { timeout: 30_000 }).catch(() => null);
+        const u = await exec("sh", ["-c", CLAUDE_USAGE, "sh", dir, askPlan ? "1" : "0", old?.account ?? ""], { timeout: 30_000 }).catch(() => null);
         if (!u || u.code !== 0) return; // no login there, expired token, or offline: keep the last answer
-        const first = u.stdout.indexOf("\n"), nl = u.stdout.lastIndexOf("\n");
-        const asked = u.stdout.slice(0, first).trim();
-        const plan = asked || old?.plan || "", planAt = asked ? Date.now() : old?.planAt ?? 0;
+        const l1 = u.stdout.indexOf("\n"), first = u.stdout.indexOf("\n", l1 + 1), nl = u.stdout.lastIndexOf("\n");
+        const account = u.stdout.slice(0, l1).trim(), asked = u.stdout.slice(l1 + 1, first).trim();
+        // Another account in this folder: its plan, never the old account's.
+        const same = !old?.account || old.account === account;
+        const plan = asked || (same ? old?.plan : "") || "", planAt = asked ? Date.now() : same ? old?.planAt ?? 0 : 0;
         const status = Number(u.stdout.slice(nl + 1));
         if (status === 429) { this.waitUntil[dir] = Date.now() + BACKOFF_MS; return; }
         if (status !== 200) return;
         try {
           const limits = claudeLimits(JSON.parse(u.stdout.slice(first + 1, nl)));
-          if (limits.length) this.set({ key: `claude:${dir}`, name: planName(plan), plan, planAt, tag: folderTag(dir), tip: dir.replace(home(), "~"), icon: "claude", limits, at: Date.now() }, cx);
+          if (limits.length) this.set({ key: `claude:${dir}`, name: planName(plan), plan, planAt, account, tag: folderTag(dir), tip: dir.replace(home(), "~"), icon: "claude", limits, at: Date.now() }, cx);
         } catch {}
       }));
     });
