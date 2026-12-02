@@ -4,8 +4,9 @@
 // layout's Changes block points at it.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, checking, shared } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, checking, shared, notify, home } from "herdr";
 import { openInEditor, editorName } from "./editor.js";
+import { canOpenInBrowser, openInBrowser } from "./browser.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -305,6 +306,10 @@ export default class Changes extends View {
   }
 
   // Opens the selected changed file in the configured editor (local repos only).
+  openInBrowser() {
+    openInBrowser(`${this.root}/${this.open}`, { exec, notify, platform: window()?.platform, home: home() });
+  }
+
   openInEditor() {
     openInEditor(`${this.root}/${this.open}`);
   }
@@ -322,6 +327,11 @@ export default class Changes extends View {
         .child(div().font_semibold().child("Changes"))
         .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${this.files.length} files`))
         .child(div().flex_1()).child(div().text_size(11).text_color(t.ansi2).child(`+${add}`)).child(div().text_size(11).text_color(t.ansi1).child(`−${del}`))
+        .when(Boolean(this.open) && Boolean(this.root) && !this.on && canOpenInBrowser(this.open) && this.files.find((f) => f.path === this.open)?.status !== "D", (el) => el.child(
+          div().id("changes-open-browser").flex_none().px(8).py(2).rounded(6).cursor_pointer()
+            .text_size(12).bg(t.chrome).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+            .on_click(() => this.openInBrowser())
+            .child("Open in browser")))
         .when(Boolean(this.open) && Boolean(this.root) && !this.on && this.files.find((f) => f.path === this.open)?.status !== "D", (el) => el.child(
           div().id("changes-open-editor").flex_none().px(8).py(2).rounded(6).cursor_pointer()
             .text_size(12).bg(t.chrome).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))

@@ -32,6 +32,8 @@ lines wrap, and the shown file opens in your editor with one click.
 - **Wrap** in the header wraps long lines in the source view (on by default,
   remembered). Markdown source is colored (headings, code, links, quotes).
 - **Open in &lt;editor&gt;** in the header opens the shown file (local folders only).
+- **Open in browser** sits beside it for pages, PDFs, images and video (`.html`,
+  `.svg`, `.pdf`, `.png`, `.mp4` and the like), in your default browser.
 - Everything else is Herdr's Files panel as shipped (0.1.18): the tree of the
   focused terminal's folder, syntax-highlighted previews in your terminal font
   size, and one git scan shared with Changes that pauses while Herdr isn't
@@ -56,7 +58,9 @@ it: `"content": { "mod": "files-md" }` on the `files` child of `panel-body`
 
 ## What it runs
 
-Herdr's own file listing and reads, plus your editor's CLI or `open`. For
+Herdr's own file listing and reads, plus your editor's CLI or `open`. Open in
+browser reads the default browser with `plutil` and runs `open -b` (`xdg-open`
+on Linux). For
 images in markdown: copies them (`cp`), or downloads remote ones (`curl`), into
 `~/.config/herdr-app/data/files-md/img`, and reads their size with `sips`.
 

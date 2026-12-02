@@ -16,7 +16,8 @@ works as in Herdr's panel.
 - Header, 42px: "←" (when a file is open), "Files" in semibold, then the folder
   name or the open file's path, right-aligned in 12px `dim`. For a markdown
   file a "Source" / "Preview" button follows, then "Wrap" (in the editor view;
-  on `selected` while wrapping), then "Open in Zed" (the editor's name). The
+  on `selected` while wrapping), then "Open in browser" for browser files, then
+  "Open in Zed" (the editor's name). The
   buttons are 12px `muted` on `chrome` with 6px corners, and turn `hover` with
   `foreground` text on hover.
 - The tree: 28px rows indented 18px per level, 12px chevrons, 14px folder and
@@ -99,6 +100,13 @@ works as in Herdr's panel.
   shows for files on this computer.
 - The button's label is `shared("herdr-mods.editor")`, which quick-links writes.
   Without quick-links, the settings are read once at start.
+- "Open in browser" shows for local `.html`, `.htm`, `.xhtml`, `.svg`, `.pdf`,
+  `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.mp4` and `.webm` files
+  (`browser.js`: `canOpenInBrowser`, `openInBrowser`). On macOS it reads the
+  `https` handler from the LaunchServices plist (`plutil -convert json`) and
+  runs `open -b <bundle id> <file>`, so a `.png` goes to the browser, not
+  Preview; Safari when none is set, then plain `open`, then an error toast.
+  Linux runs `xdg-open`, Windows `start`.
 - "←" goes back to the tree.
 
 ## Built from
@@ -109,13 +117,14 @@ works as in Herdr's panel.
 - Additions: gpui-base `TextView.markdown(id, text).selectable(true)` for each
   text section, gpui-kit `image(path).w().h()` for images
   (`markdown-images.js`: `splitImages`, `loadImage`), a `source` flag, and
-  `editor.js` for the button.
+  `editor.js` and `browser.js` for the buttons.
 - herdr: `spaces`, `panes`, `focused`, `exec`, `readTextFile`, `watchFolder`,
-  `theme`, `settings`, `window`, `checking`, `shared`; in `link.js` `exec`,
+  `theme`, `settings`, `window`, `checking`, `shared`, `notify`, `home`; in
+  `link.js` `exec`,
   `run`, `setShared`, `layout`.
 - Programs: `sh` to list folders, `git` for marks (as shipped), `cp`, `curl`
-  and `sips` for images, the editor's CLI or `open -a`, and `open` for image
-  clicks.
+  and `sips` for images, the editor's CLI or `open -a`, `open` for image
+  clicks, and `plutil` plus `open -b` for Open in browser.
 
 ## Watch out
 
@@ -134,12 +143,18 @@ works as in Herdr's panel.
 - `editor.js` is a copy shared with quick-links, issue-worktree and
   changes-editor (mods can't import across folders). Keep them identical.
 - Don't poll the settings file for the label; read the shared name.
+- `browser.js` is a copy shared with changes-editor, and imports nothing from
+  `herdr` (the mod passes `exec`, `notify`, `platform`, `home` in) so tests can
+  load it. Keep the copies identical.
+- Plain `open file.png` opens Preview: pass the browser's bundle id.
 
 ## Done when
 
 - Opening a `.md` file shows it rendered, and Source shows the raw text with
   syntax colors.
 - "Open in Zed" (or the configured editor) opens the file in that editor.
+- An `.html`, `.svg`, `.pdf` or image file also shows "Open in browser", which
+  opens it in the default browser; `.md` and code files don't show it.
 - Changing `editor` in `herdr-mods.json` relabels the button within seconds
   (with quick-links running).
 - Code files still open in the read-only editor exactly as in Herdr's panel.

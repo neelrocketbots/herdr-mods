@@ -9,6 +9,8 @@ changed file.
 
 - **Open in &lt;editor&gt;** next to the `+42 −7` totals, for the selected file.
   Hidden for deleted files and repos on other machines.
+- **Open in browser** beside it for pages, PDFs, images and video (`.html`,
+  `.svg`, `.pdf`, `.png`, `.mp4` and the like), in your default browser.
 - Everything else is Herdr's Changes panel as shipped (0.1.18): changed files,
   their diffs in your terminal font size, committing from the panel, and one git
   scan shared with Files that pauses while Herdr isn't focused.
@@ -32,6 +34,8 @@ at it: `"content": { "mod": "changes-editor" }` on the `changes` child of
 
 ## What it runs
 
-Herdr's own `git` reads and commit, plus your editor's CLI or `open`.
+Herdr's own `git` reads and commit, plus your editor's CLI or `open`. Open in
+browser reads the default browser with `plutil` and runs `open -b` (`xdg-open`
+on Linux).
 
 How it's built: [RECIPE.md](RECIPE.md). Part of [herdr-mods](../README.md).

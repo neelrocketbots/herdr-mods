@@ -7,8 +7,9 @@
 // Files block points at it.
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView, Checkbox } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, writeTextFile, watchFolder, theme, settings, window, checking, shared } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, writeTextFile, watchFolder, theme, settings, window, checking, shared, notify, home } from "herdr";
 import { openInEditor, editorName } from "./editor.js";
+import { canOpenInBrowser, openInBrowser } from "./browser.js";
 import { splitImages, loadImage } from "./markdown-images.js";
 import { toggleTask } from "./markdown-tasks.js";
 import { splitBlocks, sup } from "./markdown-blocks.js";
@@ -416,6 +417,10 @@ export default class Files extends View {
   fullPath() { return this.file?.startsWith("/") ? this.file : `${this.root}/${this.file}`; }
 
   // Opens the shown file in the configured editor (local files only).
+  openInBrowser() {
+    openInBrowser(this.fullPath(), { exec, notify, platform: window()?.platform, home: home() });
+  }
+
   openInEditor() {
     openInEditor(this.fullPath());
   }
@@ -472,6 +477,8 @@ export default class Files extends View {
           this.headerButton("files-md-toggle", this.source ? "Preview" : "Source", (_e, cx) => { this.source = !this.source; cx.notify(); }, t)))
         .when(Boolean(this.code) && !preview, el => el.child(
           this.headerButton("files-md-wrap", "Wrap", (_e, cx) => this.setWrap(!this.wrap, cx), t, this.wrap)))
+        .when(Boolean(this.file) && !this.on && canOpenInBrowser(this.file), el => el.child(
+          this.headerButton("files-open-browser", "Open in browser", () => this.openInBrowser(), t)))
         .when(Boolean(this.file) && !this.on, el => el.child(
           this.headerButton("files-open-editor", `Open in ${shared("herdr-mods.editor") ?? this.editor}`, () => this.openInEditor(), t))))
       .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))
