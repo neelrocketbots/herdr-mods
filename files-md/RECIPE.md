@@ -16,9 +16,9 @@ works as in Herdr's panel.
 - Header, 42px: "←" (when a file is open), "Files" in semibold, then the folder
   name or the open file's path, right-aligned in 12px `dim`. For a markdown
   file a "Source" / "Preview" button follows, then "Wrap" (in the editor view;
-  on `selected` while wrapping), then "Open in Zed" (the editor's name). The
-  buttons are 12px `muted` on `chrome` with 6px corners, and turn `hover` with
-  `foreground` text on hover.
+  on `selected` while wrapping), then the open-in-browser icon for browser files,
+  then the open-in-editor icon. The text buttons are 12px `muted` on `chrome`
+  with 6px corners, and turn `hover` with `foreground` text on hover.
 - The tree: 28px rows indented 18px per level, 12px chevrons, 14px folder and
   file icons, the name, and a git mark on the right: `A` in `ansi2`, `D` or `U`
   in `ansi1`, others in `blocked`.
@@ -99,6 +99,30 @@ works as in Herdr's panel.
   shows for files on this computer.
 - The button's label is `shared("herdr-mods.editor")`, which quick-links writes.
   Without quick-links, the settings are read once at start.
+- "Open in browser" shows for local `.html`, `.htm`, `.xhtml`, `.svg`, `.pdf`,
+  `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.mp4` and `.webm` files
+  (`browser.js`: `canOpenInBrowser`, `openInBrowser`). On macOS it reads the
+  `https` handler from the LaunchServices plist (`plutil -convert json`) and
+  runs `open -b <bundle id> <file>`, so a `.png` goes to the browser, not
+  Preview; Safari when none is set, then plain `open`, then an error toast.
+  Linux runs `xdg-open`, Windows `start`.
+- The two open buttons are 24px squares on `chrome` (6px corners, `hover` on
+  hover) holding a 16px icon, with "Open in <app>" as the tooltip. On macOS the
+  icon is the app's own: `app-icon.js` (`appIcon({ id } | { app }, deps)`) finds
+  the app (`mdfind` by bundle id, or `/Applications/<App>.app`), reads its name
+  and `CFBundleIconFile` with `plutil`, and turns the `.icns` into a 64px PNG
+  in `data/<mod>/icons/<hash of app path, icon mtime, style>.png` (`image()`
+  only loads files under the app folder): `sips` makes a 128px copy, then a
+  JavaScript for Automation script (`osascript -l JavaScript`, stock macOS)
+  flood-fills a light plate (Chrome's white squircle) away from the edges and
+  crops to the logo; a dark plate (Zed's) stays, cropped in to the logo so it
+  reads at 16px. Plain `sips` at 64px if the script fails. About 3s per app,
+  once. Each app is looked up once
+  per session. The browser is the default one (`defaultBrowser()` in
+  `browser.js`), re-read each time a new browser file opens; the editor is
+  `editorApp()` from `editor.js`, re-read when the editor's name changes. No
+  icon (other platforms, a command editor, an app not found, still loading)
+  shows `globe.svg` or `editor.svg`.
 - "←" goes back to the tree.
 
 ## Built from
@@ -109,13 +133,17 @@ works as in Herdr's panel.
 - Additions: gpui-base `TextView.markdown(id, text).selectable(true)` for each
   text section, gpui-kit `image(path).w().h()` for images
   (`markdown-images.js`: `splitImages`, `loadImage`), a `source` flag, and
-  `editor.js` for the button.
+  `editor.js`, `browser.js` and `app-icon.js` for the buttons, `globe.svg` and
+  `editor.svg`.
 - herdr: `spaces`, `panes`, `focused`, `exec`, `readTextFile`, `watchFolder`,
-  `theme`, `settings`, `window`, `checking`, `shared`; in `link.js` `exec`,
+  `theme`, `settings`, `window`, `checking`, `shared`, `notify`, `home`,
+  `appHome`; in
+  `link.js` `exec`,
   `run`, `setShared`, `layout`.
 - Programs: `sh` to list folders, `git` for marks (as shipped), `cp`, `curl`
-  and `sips` for images, the editor's CLI or `open -a`, and `open` for image
-  clicks.
+  and `sips` for images, the editor's CLI or `open -a`, `open` for image
+  clicks, `plutil` plus `open -b` for Open in browser, and `mdfind`, `plutil`,
+  `stat`, `shasum`, `sips` and `osascript` for the app icons.
 
 ## Watch out
 
@@ -134,12 +162,23 @@ works as in Herdr's panel.
 - `editor.js` is a copy shared with quick-links, issue-worktree and
   changes-editor (mods can't import across folders). Keep them identical.
 - Don't poll the settings file for the label; read the shared name.
+- `browser.js` and `app-icon.js` are copies shared with changes-editor, and
+  import nothing from
+  `herdr` (the mod passes `exec`, `notify`, `platform`, `home` in) so tests can
+  load it. Keep the copies identical.
+- Plain `open file.png` opens Preview: pass the browser's bundle id.
+- macOS app icons sit on a plate with a margin: at 16px a white plate glares
+  and a thin logo vanishes, so drop light plates and crop to the logo.
 
 ## Done when
 
 - Opening a `.md` file shows it rendered, and Source shows the raw text with
   syntax colors.
-- "Open in Zed" (or the configured editor) opens the file in that editor.
+- The editor button shows Zed's icon (or the configured editor's) and opens
+  the file there; hovering says "Open in Zed".
+- An `.html`, `.svg`, `.pdf` or image file also shows the default browser's
+  icon, which opens it there; `.md` and code files don't show it. Switching the
+  default browser changes the icon on the next browser file you open.
 - Changing `editor` in `herdr-mods.json` relabels the button within seconds
   (with quick-links running).
 - Code files still open in the read-only editor exactly as in Herdr's panel.

@@ -4,7 +4,7 @@ Herdr's Files panel with a few additions: markdown files render (headings, lists
 tables, code), Ctrl/Cmd-clicked file paths in a terminal open in the panel, long
 lines wrap, and the shown file opens in your editor with one click.
 
-![The Files panel showing docs/billing-export.md rendered, with Source and Open in Zed buttons](screenshot.png)
+![The Files panel showing docs/billing-export.md rendered, with Source and open-in-editor buttons](screenshot.png)
 
 ## What it adds
 
@@ -32,6 +32,11 @@ lines wrap, and the shown file opens in your editor with one click.
 - **Wrap** in the header wraps long lines in the source view (on by default,
   remembered). Markdown source is colored (headings, code, links, quotes).
 - **Open in &lt;editor&gt;** in the header opens the shown file (local folders only).
+- **Open in browser** sits beside it for pages, PDFs, images and video (`.html`,
+  `.svg`, `.pdf`, `.png`, `.mp4` and the like), in your default browser.
+  On macOS the two buttons show the apps' own icons (your default browser's and
+  your editor's), trimmed to the logo, with "Open in Chrome" / "Open in Zed" on hover; elsewhere, or
+  until the icon is ready, a plain globe and `</>`.
 - Everything else is Herdr's Files panel as shipped (0.1.18): the tree of the
   focused terminal's folder, syntax-highlighted previews in your terminal font
   size, and one git scan shared with Changes that pauses while Herdr isn't
@@ -56,7 +61,12 @@ it: `"content": { "mod": "files-md" }` on the `files` child of `panel-body`
 
 ## What it runs
 
-Herdr's own file listing and reads, plus your editor's CLI or `open`. For
+Herdr's own file listing and reads, plus your editor's CLI or `open`. Open in
+browser reads the default browser with `plutil` and runs `open -b` (`xdg-open`
+on Linux). The button icons: `mdfind` finds the app, `plutil` reads its icon
+name, `sips` and `osascript` (JavaScript for Automation) convert and trim it
+into `~/.config/herdr-app/data/files-md/icons`.
+For
 images in markdown: copies them (`cp`), or downloads remote ones (`curl`), into
 `~/.config/herdr-app/data/files-md/img`, and reads their size with `sips`.
 

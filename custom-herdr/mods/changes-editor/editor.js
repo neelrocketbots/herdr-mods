@@ -40,6 +40,13 @@ export async function editorName() {
   try { return editorOf(await readSettings()).name; } catch { return editorOf({}).name; }
 }
 
+// The configured editor's macOS app name, for its icon; null for a command.
+export async function editorApp() {
+  let ed;
+  try { ed = editorOf(await readSettings()); } catch { ed = editorOf({}); }
+  return ed.command?.length ? null : ed.app ?? null;
+}
+
 // Open a file or folder in the configured editor: its command, else its CLI,
 // else its macOS app. A notification says when none of them worked.
 export async function openInEditor(path) {
