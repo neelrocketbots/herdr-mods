@@ -1,9 +1,9 @@
 # changes-editor
 
-Herdr's Changes panel with an **Open in &lt;editor&gt;** button for the selected
-changed file.
+Herdr's Changes panel with **Open in &lt;editor&gt;** and **Open in browser**
+buttons for the selected changed file.
 
-![The Changes panel: three changed files, a diff, and an Open in Zed button in the header](screenshot.png)
+![The Changes panel: three changed files, a diff, and an open-in-editor button in the header](screenshot.png)
 
 ## What it adds
 
@@ -11,6 +11,9 @@ changed file.
   Hidden for deleted files and repos on other machines.
 - **Open in browser** beside it for pages, PDFs, images and video (`.html`,
   `.svg`, `.pdf`, `.png`, `.mp4` and the like), in your default browser.
+  On macOS the two buttons show the apps' own icons (your default browser's and
+  your editor's), trimmed to the logo, with "Open in Chrome" / "Open in Zed" on hover; elsewhere, or
+  until the icon is ready, a plain globe and `</>`.
 - Everything else is Herdr's Changes panel as shipped (0.1.18): changed files,
   their diffs in your terminal font size, committing from the panel, and one git
   scan shared with Files that pauses while Herdr isn't focused.
@@ -36,6 +39,8 @@ at it: `"content": { "mod": "changes-editor" }` on the `changes` child of
 
 Herdr's own `git` reads and commit, plus your editor's CLI or `open`. Open in
 browser reads the default browser with `plutil` and runs `open -b` (`xdg-open`
-on Linux).
+on Linux). The button icons: `mdfind` finds the app, `plutil` reads its icon
+name, `sips` and `osascript` (JavaScript for Automation) convert and trim it
+into `~/.config/herdr-app/data/changes-editor/icons`.
 
 How it's built: [RECIPE.md](RECIPE.md). Part of [herdr-mods](../README.md).

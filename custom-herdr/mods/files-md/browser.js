@@ -20,14 +20,19 @@ export function browserBundle(json) {
   return "com.apple.Safari";
 }
 
+// macOS: the default browser's bundle id, read fresh each call.
+export async function defaultBrowser({ exec, home }) {
+  let plist = "";
+  try { plist = (await exec("plutil", ["-convert", "json", "-o", "-", `${home}/Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist`])).stdout ?? ""; } catch {}
+  return browserBundle(plist);
+}
+
 // Open a local file in the default browser (macOS), else with its own app.
 // A notification says when nothing worked.
 export async function openInBrowser(path, { exec, notify, platform, home }) {
   const run = async (cmd, args) => { try { return (await exec(cmd, args)).code === 0; } catch { return false; } };
   if (platform === "macos") {
-    let plist = "";
-    try { plist = (await exec("plutil", ["-convert", "json", "-o", "-", `${home}/Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist`])).stdout ?? ""; } catch {}
-    if (await run("open", ["-b", browserBundle(plist), path]) || await run("open", [path])) return;
+    if (await run("open", ["-b", await defaultBrowser({ exec, home }), path]) || await run("open", [path])) return;
   } else if (platform === "windows") {
     if (await run("cmd", ["/c", "start", "", path])) return;
   } else if (await run("xdg-open", [path])) return;

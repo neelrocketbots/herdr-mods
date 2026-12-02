@@ -44,3 +44,11 @@ test("linux uses xdg-open", async () => {
   await openInBrowser("/p/a.html", { exec: r.exec, notify: () => {}, platform: "linux", home: "/home/me" });
   assert.deepEqual(r.calls, [["xdg-open", "/p/a.html"]]);
 });
+
+test("defaultBrowser reads the bundle id once per call, via plutil", async () => {
+  const { defaultBrowser } = await import("../mods/files-md/browser.js");
+  const r = runner([0]);
+  assert.equal(await defaultBrowser({ exec: r.exec, home: "/Users/me" }), "org.mozilla.firefox");
+  assert.equal(r.calls[0][0], "plutil");
+  assert.equal(await defaultBrowser({ exec: async () => { throw new Error("x"); }, home: "/Users/me" }), "com.apple.Safari");
+});
