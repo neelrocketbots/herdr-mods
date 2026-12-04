@@ -199,7 +199,9 @@ export default class QuickLinks extends View {
     try {
       const c = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "{}");
       for (const name of ["repos", "prs", "issuePrs", "trees", "statuses", "projects"]) {
-        for (const [k, v] of c[name] ?? []) if (v && typeof v.at === "number") C[name].set(k, v);
+        // Project misses aren't restored: asked again at start, so a branch
+        // whose project was renamed or newly matched shows up at once.
+        for (const [k, v] of c[name] ?? []) if (v && typeof v.at === "number" && (name !== "projects" || v.value)) C[name].set(k, v);
       }
     } catch {}
   }
