@@ -8,7 +8,7 @@
 //            else open it in Linear. "worktree" makes (or opens) the worktree
 //            for it in the focused terminal's repo, through issue-worktree.
 //   Project  the Linear project the focused branch names (herdr-mods.json
-//            linearProjectPrefixes, e.g. flight/<slug>): status, progress,
+//            linear.projectBranchPrefixes, e.g. flight/<slug>): status, progress,
 //            lead, target, milestones, and its issues with assignee and
 //            linked PRs. Only when the branch names one.
 //   Inbox    your latest Linear notifications, unread first marked. Click
@@ -22,7 +22,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar } from "gpui-base";
 import { exec, run, theme, spaces, panes, focused, shared, setShared, checking, layout, props, window, nextCommand } from "herdr";
 import { linearId, projectSlug, projectStatus, myIssues, projectDetail, notifications, describe, NoLinearKey, STATUS_COLOR, KEYCHAIN } from "./linear.js";
-import { readSettings } from "./editor.js";
+import { readSettings, linearOf } from "./editor.js";
 
 const SHOWN_MS = 2 * 60_000;
 const HIDDEN_MS = 5 * 60_000;   // inbox only, for the unread count
@@ -112,7 +112,7 @@ export default class LinearPanel extends View {
     if (window()?.visible === false) { this.paused = true; return; }
     this.paused = false;
     cx.spawn(async (cx) => {
-      this.prefixes = await readSettings().then((s) => s.linearProjectPrefixes ?? [], () => this.prefixes);
+      this.prefixes = await readSettings().then((s) => linearOf(s).prefixes, () => this.prefixes);
       const shown = this.visible(), now = Date.now();
       const old = (d, ms) => !d || now - d.at > ms;
       if (old(this.inbox, shown ? SHOWN_MS : HIDDEN_MS)) this.load(cx, "inbox");

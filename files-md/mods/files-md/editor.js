@@ -5,6 +5,15 @@
 //   "editor": "zed" | "cursor" | "vscode" | "windsurf" | "sublime" | "webstorm" | "idea" | "nova"
 //   "editor": { "name": "Helix", "command": ["wezterm", "start", "--", "hx", "{path}"] }
 //   "editor": { "name": "BBEdit", "app": "BBEdit" }        (macOS app name, via `open -a`)
+//
+//   "linear": {
+//     "workspace": "respond-io",               Linear workspace (linear.app/<workspace>)
+//     "githubOrgs": ["respond-io"],            repos owned by these get Linear links ("*": every repo)
+//     "projectBranchPrefixes": ["flight/"]     flight/<slug>: the Linear project whose URL ends in <slug>
+//   }
+//
+// Older files still work: "linear": { "<github org>": "<workspace>", ... }
+// with "linearProjectPrefixes": [...] at the top level.
 import { exec, readTextFile, appHome, notify } from "herdr";
 
 export const SETTINGS = "herdr-mods.json";
@@ -26,6 +35,21 @@ const DEFAULT = "zed";
 export async function readSettings() {
   const raw = await readTextFile(`${appHome()}/${SETTINGS}`);
   return raw === null || !raw.trim() ? {} : JSON.parse(raw);
+}
+
+// Linear settings, either format: { workspaces: { <github org or "*">: <workspace> },
+// prefixes: [branch prefixes naming a Linear project] }.
+export function linearOf(settings) {
+  const l = settings?.linear;
+  const strings = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]).filter((x) => typeof x === "string" && x);
+  if (l && typeof l === "object" && !Array.isArray(l) && typeof l.workspace === "string") {
+    const workspaces = {};
+    for (const org of strings(l.githubOrgs)) workspaces[org] = l.workspace;
+    return { workspaces, prefixes: strings(l.projectBranchPrefixes) };
+  }
+  const workspaces = {};
+  if (l && typeof l === "object" && !Array.isArray(l)) for (const [k, v] of Object.entries(l)) if (typeof v === "string" && v) workspaces[k] = v;
+  return { workspaces, prefixes: strings(settings?.linearProjectPrefixes) };
 }
 
 // { name, cli?, app?, command? } for the configured editor.

@@ -32,7 +32,7 @@ focused branch belongs to, and your Linear notifications.
   issues (with up to 5 attachments, GitHub PR URLs picked out), and
   `notifications(first: 40)`. The project's slugId comes from
   `projectStatus(slug)`: the slug is the branch minus a
-  `linearProjectPrefixes` prefix.
+  `linear.projectBranchPrefixes` prefix.
 - A 30s timer, skipped while `window()?.visible` is false: the inbox refreshes
   after 2 min shown / 5 min hidden; Mine and Project after 2 min, only while
   shown. Opening the panel refreshes data over a minute old. Results go to

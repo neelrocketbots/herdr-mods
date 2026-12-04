@@ -98,7 +98,7 @@ pane's links as chips.
 - PRs: in a layout with the `prs` slot it toggles the panel (`layout.select` on
   `panel-body`, then `layout.show`/`layout.hide` on `panel`). Otherwise it runs
   `mod.open` on `pr-inbox`. The count is `shared("prinbox.review")`.
-- Projects: settings' `linearProjectPrefixes` (e.g. `["flight/"]`). A branch
+- Projects: settings' `linear.projectBranchPrefixes` (e.g. `["flight/"]`). A branch
   with no issue ID that starts with one gives a slug (the rest of the branch,
   lowercased). `projectStatus` (linear.js) asks Linear's `searchProjects` for
   the slug's words and keeps the project whose URL ends in
@@ -107,8 +107,9 @@ pane's links as chips.
   Found projects stay fresh 2 min, misses 30 min; cached with the rest.
 - The editor button opens the terminal's folder in the configured editor.
 - Settings come from `~/.config/herdr-app/herdr-mods.json`, re-read every 5s.
-  `linear` maps a GitHub owner to its Linear workspace slug, with `"*"` for any
-  owner. `editor` names the editor. Linear status comes from `linear.js` (shared
+  `linear` gives the Linear `workspace`, the `githubOrgs` it applies to (`"*"`
+  for any) and `projectBranchPrefixes`; `linearOf()` in editor.js also reads
+  the older `{ "<org>": "<workspace>" }` map with top-level `linearProjectPrefixes`. `editor` names the editor. Linear status comes from `linear.js` (shared
   with issue-worktree): a shell reads the API key (Keychain service
   `herdr-mods-linear`, else `$LINEAR_API_KEY`) and pipes it to `curl -H @-`;
   one GraphQL request with an aliased `issue(id:)` per ID (moved issues answer

@@ -8,7 +8,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, focused, panes, spaces, agents, run, theme, window, checking, props, notify, openOverlay, layout, layoutOptions, shared, setShared, readTextFile, appHome, nextCommand, home } from "herdr";
 import { ciSummary, CI_COLOR, CI_WORD } from "./ci.js";
-import { readSettings, editorOf, openInEditor, SETTINGS } from "./editor.js";
+import { readSettings, editorOf, linearOf, openInEditor, SETTINGS } from "./editor.js";
 import { linearId, issueStatus, projectSlug, projectStatus, describe, NoLinearKey, STATUS_COLOR } from "./linear.js";
 
 // Settings come from herdr-mods.json in the app folder (see editor.js),
@@ -83,7 +83,7 @@ const C = {
   wtCounts: new Map(), // machine|cwd -> { value: linked worktrees in its repo, at }
   statuses: new Map(), // ISSUE-ID -> { value: { id, title, url, state, type, color } | null, at }
   projects: new Map(), // project slug -> { value: { id: "Project", title, url, state, type, color } | null, at }
-  projectPrefixes: [], // herdr-mods.json linearProjectPrefixes: branches that name a Linear project
+  projectPrefixes: [], // herdr-mods.json linear.projectBranchPrefixes: branches that name a Linear project
   noKeyAt: 0,          // when Linear last had no key (or refused it)
   inflight: new Map(), // same keys -> Promise, so one lookup per key
   linear: {},          // from herdr-mods.json
@@ -170,10 +170,9 @@ export default class QuickLinks extends View {
       const key = JSON.stringify(settings);
       if (key === C.settingsKey) return;
       C.settingsKey = key;
-      const linear = settings.linear ?? {};
-      C.linear = typeof linear === "object" && !Array.isArray(linear) ? linear : {};
-      const prefixes = settings.linearProjectPrefixes ?? [];
-      C.projectPrefixes = (Array.isArray(prefixes) ? prefixes : [prefixes]).filter((p) => typeof p === "string" && p);
+      const linear = linearOf(settings);
+      C.linear = linear.workspaces;
+      C.projectPrefixes = linear.prefixes;
       C.editor = editorOf(settings).name;
       // The other mods label their editor buttons from this (no polling there).
       if (shared("herdr-mods.editor") !== C.editor) setShared("herdr-mods.editor", C.editor);
@@ -506,7 +505,7 @@ export default class QuickLinks extends View {
     const project = !issue && slug ? projectSlug(branch, C.projectPrefixes) : null;
     const p = project ? C.projects.get(project)?.value : null;
     if (p) {
-      // A project branch (linearProjectPrefixes): the project's name, the
+      // A project branch (linear.projectBranchPrefixes): the project's name, the
       // logo in its status color.
       const d = describe(p);
       links.push({ id: "linear", icon: "linear", label: p.title, url: p.url, color: p.color ?? STATUS_COLOR[p.type] ?? "muted",

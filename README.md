@@ -71,9 +71,10 @@ Requires Herdr 0.1.18 or newer, `git`, `jq`, and `gh` signed in (`gh auth status
 {
   "editor": "zed",
   "linear": {
-    "your-github-org": "your-linear-workspace"
-  },
-  "linearProjectPrefixes": ["flight/"]
+    "workspace": "your-linear-workspace",
+    "githubOrgs": ["your-github-org"],
+    "projectBranchPrefixes": ["flight/"]
+  }
 }
 ```
 
@@ -82,16 +83,20 @@ Requires Herdr 0.1.18 or newer, `git`, `jq`, and `gh` signed in (`gh auth status
   app); a macOS app, `{ "name": "BBEdit", "app": "BBEdit" }`; or a command,
   `{ "name": "Helix", "command": ["wezterm", "start", "--", "hx", "{path}"] }`.
   Buttons are labelled with its name.
-- `linear`: maps a GitHub owner (the `org` in `github.com/org/repo`) to its
-  Linear workspace slug (the part after `linear.app/`); `"*"` maps every repo.
-  Linear links, and the lookup of PRs in other repos that name the branch's
-  issue, only appear for mapped owners.
-- `linearProjectPrefixes` (optional): branch prefixes that name a Linear
+- `linear.workspace`: your Linear workspace (the part after `linear.app/`).
+- `linear.githubOrgs`: the GitHub orgs (the `org` in `github.com/org/repo`)
+  whose repos get Linear links; `["*"]` for every repo. Linear links, and the
+  lookup of PRs in other repos that name the branch's issue, only appear in
+  these repos, so personal repos with branch names like `plan-1/...` stay quiet.
+- `linear.projectBranchPrefixes` (optional): branch prefixes that name a Linear
   project rather than an issue. `flight/voice-routing-fallback-and-distribution`
   shows the project whose URL is
   `linear.app/<workspace>/project/voice-routing-fallback-and-distribution-<hash>`,
   with its status (an exact match, so similarly named projects don't count).
   Needs the Linear API key below; branches with an issue ID keep the issue.
+
+The older format still works: `"linear": { "<github org>": "<workspace>" }`
+with `"linearProjectPrefixes": [...]` at the top level.
 
 Changes apply within a few seconds. Other knobs are constants at the top of each
 `main.js` (see each unit's RECIPE.md).
@@ -101,7 +106,7 @@ Changes apply within a few seconds. Other knobs are constants at the top of each
 With a Linear API key, the Linear chip (in the top bar or a pane header) reads
 `WEB-140 · In Review` with the Linear logo in the status's color, plus
 priority and due date; each worktree row shows its issue's title and status;
-`flight/` branches show their project (see `linearProjectPrefixes`); and the
+`flight/` branches show their project (see `linear.projectBranchPrefixes`); and the
 Linear panel lists your issues, the branch's project and your notifications.
 
 1. In Linear, **Settings → Account → Security & access → Personal API keys →
