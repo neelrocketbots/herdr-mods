@@ -151,7 +151,7 @@ uncommitted changes).
   runs, 60 s while open, 10 min once merged or closed.
 - The worktrees panel fetches every worktree's PR in one GitHub request and
   remembers it between opens for a minute.
-- The PR inbox refreshes every 3 minutes while shown, every 10 while hidden, and
+- The GitHub panel refreshes every 3 minutes while shown, every 10 while hidden, and
   keeps its last result on disk. Shared values are written only when they change
   (every write re-renders every mod).
 

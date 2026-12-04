@@ -25,7 +25,7 @@ inbox.
     (`"link_handlers": ["files-md"]`).
 - `layouts/custom-herdr.svg`: its picture in Settings.
 - `mods/`: copies of all seven mods, so the layout installs on its own.
-- `keys.json`: **⌘⌥N** worktrees panel, **⌘⌥P** PR inbox.
+- `keys.json`: **⌘⌥N** worktrees panel, **⌘⌥P** GitHub panel.
 
 ## Settings › Look
 
