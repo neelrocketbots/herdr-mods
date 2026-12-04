@@ -1,0 +1,64 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>
+  /* The linear-panel side panel. ?tab=mine|project|inbox (default project). Made-up data. */
+  .side { background: var(--bg); }
+  .li { padding: 7px 10px; gap: 3px; border-radius: 7px; }
+  .li.hl { background: var(--raised); }
+  .meta { font-size: 11.5px; color: var(--dim); gap: 6px; }
+  .grp { font-size: 11.5px; color: var(--dim); padding: 8px 10px 3px; }
+  .act { font-size: 11px; color: var(--dim); }
+  .st { display: inline-flex; align-items: center; gap: 4px; } .st i { width: 6px; height: 6px; border-radius: 3px; display: inline-block; }
+  .card { margin: 0 6px 4px; padding: 9px 10px; gap: 6px; border-radius: 8px; background: var(--raised); }
+  .bar { height: 4px; border-radius: 2px; background: var(--input); flex: 1; overflow: hidden; } .bar span { display: block; height: 100%; border-radius: 2px; }
+  .ms { font-size: 11.5px; color: var(--muted); gap: 8px; }
+  .nt { padding: 7px 10px; gap: 2px; border-radius: 7px; }
+</style></head>
+<body style="padding:20px">
+<div class="side col" style="width:420px;height:560px" id="panel"></div>
+<script>
+const tab = new URLSearchParams(location.search).get("tab") || "project";
+const Y = "#e0c05a", W = "#c9cbd0", O = "#e0a85a";
+const issue = (title, id, st, color, who, extra = "", note = "", hl = false) => `<div class="li col ${hl ? "hl" : ""}">
+  <div class="row" style="gap:6px">${note}<span class="grow trunc">${title}</span><span class="act">worktree</span><span class="act">↗</span></div>
+  <div class="meta row"><span>${id}</span><span class="st"><i style="background:${color}"></i>${st}</span><span>${who}</span>${extra}</div></div>`;
+const tabs = `<div class="tabs row"><div class="t row ${tab === "mine" ? "on" : ""}">Mine<span class="dim">5</span></div>
+  <div class="t row ${tab === "project" ? "on" : ""}">Project<span class="dim">42%</span></div>
+  <div class="t row ${tab === "inbox" ? "on" : ""}">Inbox<span class="dim">3</span></div></div>`;
+const body = {
+  project: `<div class="card col">
+      <div class="row" style="gap:6px"><i data-i="linear" style="color:${Y}"></i><b class="grow" style="font-weight:500">Billing: Invoice exports</b><span style="font-size:11.5px;color:${Y}">In Progress</span></div>
+      <div class="row" style="gap:8px"><div class="bar"><span style="width:42%;background:${Y}"></span></div><span style="font-size:11.5px" class="muted">42%</span></div>
+      <div class="row dim" style="gap:10px;font-size:11.5px"><span>Lead sam-k</span><span>Target 18 Dec</span></div>
+      <div class="ms row"><span class="grow">Dev completed</span><div class="bar" style="flex:none;width:60px;height:3px"><span style="width:55%;background:var(--accent)"></span></div><span class="dim" style="width:30px;text-align:right">55%</span></div>
+      <div class="ms row"><span class="grow">QA completed</span><div class="bar" style="flex:none;width:60px;height:3px"><span style="width:10%;background:var(--accent)"></span></div><span class="dim" style="width:30px;text-align:right">10%</span></div>
+    </div>
+    <div class="grp">▾ In progress  2</div>
+    ${issue("CSV export for the invoices table", "WEB-128", "In Progress", Y, "you", `<span style="color:var(--green)">#482</span>`, "", true)}
+    ${issue("PDF layout for multi-page invoices", "WEB-133", "In Progress", Y, "lee", `<span style="color:var(--green)">#486</span>`)}
+    <div class="grp">▾ Todo  3</div>
+    ${issue("Export button permissions", "WEB-140", "Todo", W, "you", "", `<span style="font-size:11px;color:var(--red)">!!</span>`)}
+    ${issue("Email an invoice from the export menu", "WEB-141", "Todo", W, "mara")}
+    ${issue("Backfill export audit log", "API-77", "Todo", W, "unassigned")}
+    <div class="grp">▸ Done  6</div>`,
+  mine: `<div class="grp">▾ In progress  1</div>
+    ${issue("CSV export for the invoices table", "WEB-128", "In Progress", Y, "Billing: Invoice exports", "", "", true)}
+    <div class="grp">▾ Todo  3</div>
+    ${issue("Export button permissions", "WEB-140", "Todo", W, "Billing: Invoice exports", "", `<span style="font-size:11px;color:var(--red)">!! overdue</span>`)}
+    ${issue("Chart tooltips clip at the right edge", "WEB-131", "Todo", W, "", "", `<span style="font-size:11px;color:var(--yellow)">due 6 Dec</span>`)}
+    ${issue("Dropdown keyboard navigation", "UI-91", "Todo", W, "Design system")}
+    <div class="grp">▾ Triage  1</div>
+    ${issue("Timezone drift in monthly reports", "WEB-145", "Triage", O, "")}
+    <div class="grp">▸ Backlog  12</div>`,
+  inbox: [["sam-k", "mentioned you", "WEB-128 CSV export for the invoices table", "@you can the export stream rows instead of building the whole file?", "12m", false],
+    ["mara", "commented", "WEB-141 Email an invoice from the export menu", "Design is ready in Figma, see the second frame.", "1h", false],
+    ["lee", "posted a project update", "Billing: Invoice exports", "", "3h", false],
+    ["sam-k", "assigned you", "WEB-140 Export button permissions", "", "1d", true]].map(([who, what, subj, c, age, read]) => `<div class="nt col">
+      <div class="row" style="gap:6px;font-size:12px"><span class="dot" style="width:6px;height:6px;background:${read ? "transparent" : "var(--accent)"}"></span><b style="font-weight:500;color:${read ? "var(--muted)" : "var(--fg)"}">${who}</b><span class="grow muted trunc">${what}</span><span class="dim" style="font-size:11px">${age}</span></div>
+      <div class="trunc" style="padding-left:12px;font-size:12px;color:${read ? "var(--dim)" : "var(--fg)"}">${subj}</div>
+      ${c ? `<div class="trunc dim" style="padding-left:12px;font-size:11.5px">${c}</div>` : ""}</div>`).join(""),
+}[tab];
+document.getElementById("panel").innerHTML = `<div class="head row"><b>Linear</b><div class="grow"></div><span class="dim" style="font-size:11px">updated 1m ago</span><i data-i="refresh" style="color:var(--muted)"></i></div>
+  ${tabs}<div class="col" style="padding:6px;gap:1px">${body}</div>`;
+</script>
+<script src="icons.js"></script>
+</body></html>

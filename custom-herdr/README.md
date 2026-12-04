@@ -2,8 +2,8 @@
 
 Herdr's main layout (the 0.1.19 sheet look) with the whole kit wired in:
 each pane's header carries its branch's PR, CI and Linear issue
-(`quick-links`), the side panel holds `files-md`, `changes-editor`, `pr-inbox`
-and `issue-worktree`, `usage-limits` sits above the sidebar footer, and there are shortcuts for the Worktrees panel and the PR
+(`quick-links`), the side panel holds `files-md`, `changes-editor`, `pr-inbox`,
+`issue-worktree` and `linear-panel`, `usage-limits` sits above the sidebar footer, and there are shortcuts for the Worktrees panel and the PR
 inbox.
 
 ![The custom-herdr layout: spaces with their worktrees and agents on the left, framed panes with 8px gaps whose headers show the worktree's PR and Linear issue, and slim usage gauges above the sidebar footer](screenshot.png)
@@ -13,17 +13,18 @@ inbox.
 - `layouts/custom-herdr.json`: Herdr's `main` layout (0.1.20) with:
   - pane headers drawn by `quick-links`: Herdr's header plus chips for the
     pane's repo, PR (with its CI dot), Linear issue and editor;
-  - a `quick-links` block beside the tabs: **PRs** and **Worktree**, plus the
+  - a `quick-links` block beside the tabs: **PRs**, **Linear** and **Worktree**, plus the
     branch links when you put them in the top bar (see Settings › Look);
   - the side panel stack holding `files` (`files-md`), `changes`
-    (`changes-editor`), `prs` (`pr-inbox`) and `worktrees` (`issue-worktree`),
+    (`changes-editor`), `prs` (`pr-inbox`), `worktrees` (`issue-worktree`) and
+    `linear` (`linear-panel`),
     all embedded frameless (`bare`) like Herdr's own;
   - a `usage` block (`usage-limits`) above the sidebar footer;
   - panes you're not in fade a little more than Herdr's (`"veil": 0.4`);
   - Ctrl/Cmd-clicking a file path in a terminal opens it in the Files panel
     (`"link_handlers": ["files-md"]`).
 - `layouts/custom-herdr.svg`: its picture in Settings.
-- `mods/`: copies of all six mods, so the layout installs on its own.
+- `mods/`: copies of all seven mods, so the layout installs on its own.
 - `keys.json`: **⌘⌥N** worktrees panel, **⌘⌥P** PR inbox.
 
 ## Settings › Look

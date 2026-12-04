@@ -24,6 +24,11 @@ its PR and CI, ready to open, rename or remove.
 - **Agent status** (panel): when an agent works in the worktree, line two starts
   with it: `Claude working · 6m` with a spinner, `Claude needs you · 2m`, or
   `Claude done · 1h`. Idle agents aren't shown. Click it to go to the agent's pane.
+- **Linear title**: beside the folder name, the issue's (or project's) title;
+  the status chip adds `!!`/`!` priority, `overdue`/`due 6 Dec`, or a
+  project's progress.
+- **From the Linear panel**: its **worktree** button hands the issue ID over
+  (`shared("issue-worktree.create")`) and this panel creates or opens it.
 - **Click a row**: go to its space, or open one there.
 - **Editor icon**: open the worktree in your editor.
 - **In a sheet layout** (Herdr 0.1.19+), give the panel block `{ "bare": true }`:

@@ -508,6 +508,16 @@
                               "bare": true
                             }
                           }
+                        },
+                        {
+                          "id": "linear",
+                          "type": "block",
+                          "content": {
+                            "mod": "linear-panel",
+                            "props": {
+                              "bare": true
+                            }
+                          }
                         }
                       ]
                     }

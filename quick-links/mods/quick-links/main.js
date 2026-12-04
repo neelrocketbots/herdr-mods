@@ -9,7 +9,7 @@ import { h_flex } from "gpui-base";
 import { exec, focused, panes, spaces, agents, run, theme, window, checking, props, notify, openOverlay, layout, layoutOptions, shared, setShared, readTextFile, appHome, nextCommand, home } from "herdr";
 import { ciSummary, CI_COLOR, CI_WORD } from "./ci.js";
 import { readSettings, editorOf, openInEditor, SETTINGS } from "./editor.js";
-import { linearId, issueStatus, projectSlug, projectStatus, NoLinearKey, STATUS_COLOR } from "./linear.js";
+import { linearId, issueStatus, projectSlug, projectStatus, describe, NoLinearKey, STATUS_COLOR } from "./linear.js";
 
 // Settings come from herdr-mods.json in the app folder (see editor.js),
 // re-read every SETTINGS_MS. `linear` maps a GitHub owner to its Linear
@@ -92,7 +92,7 @@ const C = {
   settingsBad: false,
   settingsAt: 0,       // when an instance last read them (one read per SETTINGS_MS)
   settingsGen: 0,      // bumped when they change: instances rebuild
-  installed: { "issue-worktree": false, "pr-inbox": false }, // companion mods present?
+  installed: { "issue-worktree": false, "pr-inbox": false, "linear-panel": false }, // companion mods present?
   dirty: false,        // caches changed since the last save
   restored: false,
 };
@@ -137,6 +137,9 @@ export default class QuickLinks extends View {
     } else if (c === "prs") {
       if (this.slot("prs").has) this.showSlot("prs", true);
       else run("mod.open", { name: "pr-inbox" });
+    } else if (c === "linear-panel") {
+      if (this.slot("linear").has) this.showSlot("linear", true);
+      else run("mod.open", { name: "linear-panel" });
     } else if (c === "repo") open(link((id) => id === "repo"), "GitHub repo");
     else if (c === "pr") open(link((id) => id === "pr") ?? link((id) => id.startsWith("pr-issue-")), "pull request");
     else if (c === "linear") open(link((id) => id === "linear"), "Linear issue");
@@ -505,16 +508,20 @@ export default class QuickLinks extends View {
     if (p) {
       // A project branch (linearProjectPrefixes): the project's name, the
       // logo in its status color.
+      const d = describe(p);
       links.push({ id: "linear", icon: "linear", label: p.title, url: p.url, color: p.color ?? STATUS_COLOR[p.type] ?? "muted",
-        tip: `Linear project · ${p.state}: ${p.title}` });
+        note: d.note, noteColor: d.noteColor, tip: d.tip });
     }
     if (issue) {
       // With status: "WEB-140 · In Review", the logo in the status's color; an issue
       // moved to another team shows (and opens) its new ID.
+      // Its tooltip: title, assignee, priority, due date, cycle, project; after
+      // the label, "!!"/"!" for urgent/high and "overdue"/"due 6 Dec".
       const s = C.statuses.get(issue)?.value;
+      const d = describe(s);
       links.push(s
         ? { id: "linear", icon: "linear", label: `${s.id} · ${s.state}`, url: s.url, color: s.color ?? STATUS_COLOR[s.type] ?? "muted",
-            tip: `${s.state}: ${s.title}${s.id !== issue ? ` (was ${issue})` : ""}` }
+            note: d.note, noteColor: d.noteColor, tip: `${d.tip}${s.id !== issue ? `\n(was ${issue})` : ""}` }
         : { id: "linear", icon: "linear", label: issue, url: `https://linear.app/${slug}/issue/${issue}`, tip: `Linear ${issue}` });
     }
     return links;
@@ -553,6 +560,7 @@ export default class QuickLinks extends View {
       .tooltip(l.tip)
       .child(svg(icon(l.icon)).size(14).text_color(!l.color ? t.muted : l.color.startsWith("#") ? l.color : t[l.color]))
       .child(div().max_w(160).truncate().child(l.label))
+      .when(Boolean(l.note), (el) => el.child(div().flex_none().text_size(11).text_color(t[l.noteColor] ?? t.dim).child(l.note)))
       .when(Boolean(l.dot), (el) => el.child(div().size(6).rounded(3).flex_none().bg(t[l.dot])))
       .when(l.badge > 0, (el) => el.child(div().px(5).rounded(8).text_size(10.5).bg(t.accent).text_color(t.background).child(String(l.badge))));
     // PRs: toggles the pr-inbox panel (the layout's panel-body child "prs"),
@@ -576,6 +584,18 @@ export default class QuickLinks extends View {
       .tooltip(waiting ? `${waiting} PR${waiting === 1 ? "" : "s"} waiting on your review` : "Pull requests")
       .child(svg(icon("pr")).size(14)).child("PRs")
       .when(waiting > 0, (el) => el.child(div().px(5).rounded(8).text_size(10.5).bg(t.accent).text_color(t.background).child(String(waiting))));
+    // Linear: toggles the linear-panel panel (slot "linear"), else opens it as
+    // a dialog; the badge is its unread notifications (shared("linear.unread")).
+    const linSlot = this.slot("linear");
+    const hasLinear = linSlot.has || C.installed["linear-panel"];
+    const unread = shared("linear.unread") ?? 0;
+    const linearButton = h_flex().id("ql-linear-panel").h(sheetRow ? 28 : 26).px(sheetRow ? 9 : 8).gap(sheetRow ? 6 : 5).flex_none().items_center().rounded(sheetRow ? 7 : 6).text_size(sheetRow ? 12.5 : 12)
+      .bg(linSlot.on ? t.selected : t.chrome).text_color(linSlot.on ? t.foreground : t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_mouse_down("left", stop)
+      .on_click(() => (linSlot.has ? this.showSlot("linear", true) : run("mod.open", { name: "linear-panel" })))
+      .tooltip(unread ? `${unread} unread Linear notification${unread === 1 ? "" : "s"}` : "Linear: your issues, the branch's project, notifications")
+      .child(svg(icon("linear")).size(14)).child("Linear")
+      .when(unread > 0, (el) => el.child(div().px(5).rounded(8).text_size(10.5).bg(t.accent).text_color(t.background).child(String(unread))));
     // PRs and Worktree together, then the focused branch's links, the editor last
     // (unless the layout puts those in the pane headers).
     const tools = this.links.filter((l) => l.id === "worktree");
@@ -589,6 +609,7 @@ export default class QuickLinks extends View {
       .child(h_flex().id("ql-content").flex_none().when(sheet, (el) => el.h(35)).when(!sheet, (el) => el.h_full()).gap(3).items_center()
         .on_size_change((size) => this.fit(size.width))
         .when(hasPrs, (el) => el.child(prsButton))
+        .when(hasLinear, (el) => el.child(linearButton))
         .children(tools.map(button))
         .when(web.length > 0 && (hasPrs || tools.length > 0), (el) => el.child(div().w(1).h(16).mx(4).bg(t.border)))
         .children(web.map(button)));
@@ -624,6 +645,7 @@ export default class QuickLinks extends View {
       .tooltip(l.tip)
       .child(svg(icon(l.icon)).size(13).text_color(!l.color || background ? t.muted : l.color.startsWith("#") ? l.color : t[l.color]))
       .when(!iconOnly(l), (el) => el.child(div().max_w(170).truncate().child(l.label)))
+      .when(!iconOnly(l) && Boolean(l.note), (el) => el.child(div().flex_none().text_size(10.5).text_color(background ? t.dim : base[l.noteColor] ?? t.dim).child(l.note)))
       .when(Boolean(l.dot), (el) => el.child(div().size(6).rounded(3).flex_none().bg(base[l.dot])));
     const button = (id, glyph, command, args) => div().id(id).p(3).rounded(4).text_color(t.dim)
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
