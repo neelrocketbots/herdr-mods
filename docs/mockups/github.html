@@ -1,0 +1,99 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>
+  /* The pr-inbox GitHub panel. ?v=needs|review|issues|actions|alerts shows one view (default: all side by side). Made-up data. */
+  body { background: #0c0d0f; }
+  .sheet { gap: 18px; align-items: flex-start; }
+  .cap { font-size: 12px; color: var(--muted); margin: 0 0 8px 4px; height: 34px; width: 392px; } .cap b { color: var(--fg); font-weight: 600; }
+  /* Clean: no frame, no rules. Spacing and type separate the parts, as in Herdr's sheet. */
+  .side { width: 400px; height: 640px; background: var(--bg); display: flex; flex-direction: column; border: none; border-radius: 0; }
+  .side .head { height: 32px; font-size: 12.5px; border-bottom: none; }
+  .tabs .t .n { color: var(--dim); font-size: 11px; } .tabs .t .n.red { color: var(--red); }
+  .grp { font-size: 11.5px; color: var(--dim); padding: 8px 10px 3px; }
+  .row2 { padding: 7px 10px; border-radius: 7px; gap: 3px; } .row2.hl { background: var(--hover); }
+  .meta { font-size: 11.5px; color: var(--dim); gap: 7px; }
+  .ic { width: 14px; height: 14px; flex: none; }
+  .tag { font-size: 10.5px; padding: 0 5px; border-radius: 4px; line-height: 16px; }
+  .btnx { font-size: 11px; color: var(--dim); padding: 1px 4px; }
+  .bar { height: 3px; border-radius: 2px; background: var(--input); width: 56px; overflow: hidden; display: inline-flex; } .bar span { height: 100%; }
+  .ptabs { padding: 0 14px; gap: 16px; height: 30px; align-items: center; }
+  .ptabs .p { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--dim); }
+  .ptabs .p.on { color: var(--fg); font-weight: 500; }
+  .ptabs .p .n { font-size: 11px; color: var(--dim); font-weight: 400; } .ptabs .p .n.red { color: var(--red); }
+  .stabs { padding: 4px 10px 6px; gap: 4px; }
+  .stabs .s { height: 24px; padding: 0 8px; gap: 5px; border-radius: 6px; font-size: 11.5px; color: var(--muted); display: flex; align-items: center; }
+  .stabs .s.on { background: var(--raised); color: var(--fg); }
+  .stabs .s .n { color: var(--dim); font-size: 10.5px; }
+  .needs { margin: 6px; padding: 8px 10px; border-radius: 8px; background: var(--raised); gap: 6px; }
+  .needs .row { gap: 8px; font-size: 12px; }
+</style></head>
+<body style="padding:24px">
+<div class="row sheet" id="sheet"></div>
+<script>
+const svgI = {
+  issue: '<svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/></svg>',
+  done: '<svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 8.2l1.7 1.7 3.3-3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  fail: '<svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 6l4 4M10 6l-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  run: '<svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2"/></svg>',
+  pr: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/></svg>',
+  shield: '<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1.8l5 2v4c0 3-2.2 5.3-5 6.4-2.8-1.1-5-3.4-5-6.4v-4z"/></svg>',
+  bell: '<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3z"/><path d="M6.5 14h3"/></svg>',
+};
+const G = "var(--green)", R = "var(--red)", Y = "var(--yellow)", P = "var(--purple)", D = "var(--dim)";
+const SUBS = { prs: [["needs","Needs you","5"],["review","Review","3"],["mine","Mine","4"]],
+  issues: [["assigned","Assigned","4"],["mentioned","Mentioned","2"],["created","Created","3"]],
+  actions: [["runs","Runs","8"],["alerts","Alerts","7"]] };
+const head = (parent, sub) => `<div class="head row"><b style="font-weight:500">GitHub</b><div class="grow"></div><span class="dim" style="font-size:11px">updated 1m ago</span><span class="muted">↻</span></div>
+<div class="ptabs row">${[["prs","PRs","5"],["issues","Issues","6"],["actions","Actions","2",true]]
+  .map(([id,l,n,red]) => `<div class="p ${parent===id?"on":""}">${l}<span class="n ${red?"red":""}">${n}</span></div>`).join("")}</div>
+<div class="stabs row">${SUBS[parent].map(([id,l,n]) => `<div class="s ${sub===id?"on":""}">${l}<span class="n">${n}</span></div>`).join("")}</div>`;
+const pr = (title, ref, meta, dot, hl) => `<div class="row2 col ${hl?"hl":""}"><div class="row" style="gap:7px"><span style="color:${G}">${svgI.pr}</span><span class="grow trunc">${title}</span>${dot?`<span class="dot" style="background:${dot}"></span>`:""}<span class="dim">↗</span></div><div class="meta row" style="padding-left:21px"><span>${ref}</span>${meta}</div></div>`;
+const iss = (title, ref, meta, labels = [], linked = "") => `<div class="row2 col"><div class="row" style="gap:7px"><span style="color:${G}">${svgI.issue}</span><span class="grow trunc">${title}</span><span class="dim">↗</span></div><div class="meta row" style="padding-left:21px"><span>${ref}</span>${labels.map(([l,c]) => `<span class="tag" style="background:${c}22;color:${c}">${l}</span>`).join("")}${meta}${linked}</div></div>`;
+const run = (icon, color, wf, branch, meta, actions = "", hl) => `<div class="row2 col ${hl?"hl":""}"><div class="row" style="gap:7px"><span style="color:${color}">${icon}</span><span class="grow trunc">${wf}</span>${actions}</div><div class="meta row" style="padding-left:21px"><span>${branch}</span>${meta}</div></div>`;
+
+const panels = {
+  needs: ["prs", "needs", "PRs › Needs you", "your PRs that need you, review requests", `
+    <div class="grp">Your PRs</div>
+    ${pr("Add invoice export to billing", "web-app#482", `<span style="color:${R}">CI failing · Unit tests</span><span class="grow"></span><span>12m</span>`, "var(--red)", true)}
+    ${pr("Retry webhooks with backoff", "api#1207", `<span style="color:${Y}">changes requested · 2 threads</span><span class="grow"></span><span>1h</span>`, "var(--green)")}
+    ${pr("Chart tooltips for the revenue graph", "web-app#479", `<span style="color:${G}">approved · ready to merge</span><span class="grow"></span><span>3h</span>`, "var(--green)")}
+    <div class="grp">Review requested</div>
+    ${pr("Fix timezone drift in monthly reports", "web-app#477", `<span>sam-k</span><span>+84 −12</span><span class="grow"></span><span>2h</span>`, "var(--green)")}
+    <div class="fold row">▸ Waiting on others (6)</div>`],
+  review: ["prs", "review", "PRs › Review", "review requests: size, re-review, team", `
+    ${pr("Fix timezone drift in monthly reports", "web-app#477", `<span>sam-k</span><span>+84 −12</span><span style="color:${Y}">re-review</span><span class="grow"></span><span>2h</span>`, "var(--green)", true)}
+    ${pr("Cache exchange rates per request", "api#1203", `<span>lee</span><span>+310 −40</span><span>team: billing</span><span class="grow"></span><span>5h</span>`, "var(--yellow)")}
+    ${pr("Dropdown keyboard navigation", "ui#91", `<span>mara</span><span>+56 −3</span><span style="color:${R}">conflicts</span><span class="grow"></span><span>1d</span>`, "var(--red)")}
+    <div class="fold row">▸ Bots (5)</div><div class="fold row">▸ No activity for 30+ days (2)</div>`],
+  issues: ["issues", "assigned", "Issues › Assigned", "GitHub issues assigned to you; one click to a worktree", `
+    ${iss("Export fails for invoices over 10k rows", "web-app#1290", `<span class="grow"></span><span>20m</span>`, [["bug", "#d9675f"], ["p1", "#e0a85a"]])}
+    ${iss("Add a CSV option to the scheduled report email", "web-app#1271", `<span class="grow"></span><span>2d</span>`, [["enhancement", "#8fb3e8"]], `<span style="color:${G}">#482</span>`)}
+    ${iss("Upgrade to Vite 6", "ui#64", `<span class="grow"></span><span>5d</span>`, [["chore", "#6d7078"]])}
+    ${iss("Flaky: InvoicesTable sort test", "web-app#1244", `<span class="grow"></span><span>8d</span>`, [["flaky", "#e0c05a"]])}`],
+  actions: ["actions", "runs", "Actions › Runs", "runs on your branches: failing first, re-run and logs in place", `
+    <div class="grp">Failing  2</div>
+    ${run(svgI.fail, R, "CI · Unit tests", "web-app · WEB-128 · #482", `<span>InvoicesTable.spec.ts: 2 failed</span><span class="grow"></span><span>12m</span>`, `<span class="btnx">log</span>`, true)}
+    ${run(svgI.fail, R, "Deploy preview", "api · retry-webhooks · #1207", `<span>exit 1 · step: build image</span><span class="grow"></span><span>1h</span>`, `<span class="btnx">log</span>`)}
+    <div class="grp">Running  1</div>
+    ${run(svgI.run, Y, "CI", "web-app · WEB-131 · #479", `<span class="bar"><span style="width:60%;background:${Y}"></span></span><span>6 of 10 jobs · 3m</span><span class="grow"></span>`, `<span class="btnx">log</span>`)}
+    <div class="grp">Passed  5</div>
+    ${run(svgI.done, G, "CI", "web-app · master", `<span>4m 12s</span><span class="grow"></span><span>1h</span>`)}
+    ${run(svgI.done, G, "Release", "ui · v2.14.0", `<span>published</span><span class="grow"></span><span>3h</span>`)}
+    <div class="fold row">▸ 3 more</div>`],
+  alerts: ["actions", "alerts", "Actions › Alerts", "Dependabot and code scanning for your repos", `
+    <div class="grp">High  2</div>
+    ${run(svgI.shield, R, "axios: SSRF via absolute URLs", "web-app · npm · fixed in 1.7.4", `<span>Dependabot PR #1302</span><span class="grow"></span><span>2d</span>`, `<span class="btnx">↗</span>`, true)}
+    ${run(svgI.shield, R, "braces: uncontrolled resource use", "ui · npm · fixed in 3.0.3", `<span>no PR yet</span><span class="grow"></span><span>4d</span>`, `<span class="btnx">↗</span>`)}
+    <div class="grp">Moderate  5</div>
+    ${run(svgI.shield, Y, "micromatch: ReDoS", "web-app · npm · fixed in 4.0.8", `<span>Dependabot PR #1298</span><span class="grow"></span><span>6d</span>`, `<span class="btnx">↗</span>`)}
+    <div class="fold row">▸ 4 more</div>`],
+};
+const only = new URLSearchParams(location.search).get("v");
+const order = only ? [only] : ["needs", "review", "issues", "actions", "alerts"];
+if (only) document.body.style.background = "transparent";
+document.getElementById("sheet").innerHTML = order.map((k) => {
+  const [parent, sub, name, cap, body] = panels[k];
+  return `<div class="col">${only ? "" : `<div class="cap"><b>${name}</b> · ${cap}</div>`}<div class="side">${head(parent, sub)}<div class="col" style="padding:6px;gap:1px;overflow:hidden">${body}</div></div></div>`;
+}).join("");
+</script>
+<script src="icons.js"></script>
+</body></html>

@@ -1,91 +1,84 @@
-# PR inbox
+# GitHub panel
 
-Your open pull requests in one place, across every repo: the ones waiting on
-your review, and your own. Each row shows its review state, conflicts, CI and
-age. A click takes you to your worktree's space for that branch, or to GitHub.
-It sits in the side panel next to Files and Changes, or opens as a dialog in
-layouts without that slot.
+A side panel (or dialog) with three tabs about your GitHub work across every
+repo: PRs, Issues and Actions, each with sub-tabs. Read only.
 
-![PR inbox](preview.png)
+![GitHub panel](preview.png)
 
 ## What you see
 
-- A panel filling its block, on `background` with a 1px `border` and 10px
-  corners, 13px text.
-- Header, 42px: "Pull requests" in semibold, then on the right "updated 2m ago"
-  (or "refreshing…") in 11px `dim`, and a ↻ button (`muted`, `hover`
-  background).
-- Tabs, 26px tall with 6px corners: "Needs your review" and "Yours", each with a
-  count in 11px `dim`. The active tab is on `selected` in `foreground`, the
-  other on `background` in `muted`. Counts leave out bots and PRs idle for 30+
-  days.
-- Rows with 10px by 7px padding, 7px corners and `hover` background. Line one:
-  the title (truncated), a 7px CI dot (passing `ansi2`, failing or error
-  `ansi1`, running or waiting `ansi3`), and ↗ in 11px `dim`. Line two in 11.5px
-  `dim`: `web-app#482`, the author (review tab only, at most 110px), states
-  (draft in `dim`, approved in `ansi2`, changes requested and conflicts in
-  `ansi1`, "ready to merge" in `ansi2` for your own approved, mergeable,
-  passing PRs), "space" in `accent` when you have a space on that branch, and
-  the age on the right (`5m`, `3h`, `2d`, `1mo`).
-- At the bottom of each tab, folded rows: "▸ Bots (5)" (review tab: authors
-  ending in `[bot]` or named github-actions, dependabot, renovate, crowdin,
-  snyk-bot) and "▸ No activity for 30+ days (2)". Clicking one shows them.
-- Errors as 12px `ansi1` under the tabs. Empty tabs: "Nothing waiting on your
-  review" or "No open pull requests".
-- The list scrolls with a scrollbar.
+- Header (32px with `bare`, else 42px framed): "GitHub", "updated 2m ago", ↻.
+  No rules under it: spacing and type separate the parts.
+- Parent tabs, 30px row, 13px text: **PRs** `7`, **Issues** `0`, **Actions**
+  `2`. The selected one is `foreground` and medium weight, the others `dim`;
+  the Actions count is `ansi1` when above 0.
+- Sub-tabs, 24px, 11.5px, the selected one on `selected`: PRs › Needs you ·
+  Review · Mine; Issues › Assigned · Mentioned · Created; Actions › Runs ·
+  Alerts. Each with its count.
+- Rows: a 14px icon (PR `ansi2`, `dim` for drafts; issue; run ✕ `ansi1`,
+  dashed circle `ansi3`, ✓ `ansi2`; shield by severity), the title, on the
+  right a CI dot and ↗ (or **log**); under it, 11.5px `dim`: `repo#n`, then per
+  kind author, `+add −del`, `team: …`, colored state words (`CI failing · Unit
+  tests`, `changes requested · 2 threads`, `approved · ready to merge`,
+  `re-review`), `space`, labels on a tint of their color, `#482` links, a 56px
+  progress bar for running runs, and the age on the right.
+- Group headings (11.5px `dim`): Your PRs, Review requested, Failing 2,
+  Running 1, Critical/High/Moderate; folds: Waiting on others, Bots, No
+  activity for 30+ days, Passed, PRs idle for 30+ days, Low.
 
 ## How it behaves
 
-- Data comes from one `gh api graphql` request: two searches,
-  `is:pr is:open archived:false review-requested:@me` and
-  `... author:@me`, 50 each, with title, URL, draft, updated time, head branch,
-  review decision, mergeability, repo, author and the last commit's CI state.
-  Both are sorted newest first.
-- Refresh: every 3 minutes while it's on screen, every 10 minutes while hidden
-  (checked every 30s), on opening it when the data is over a minute old, and on
-  ↻. Not while `window()?.visible` is false (minimized, hidden, covered):
-  `render` checks again once the window is back. It's on screen when it's a dialog, or the layout's `panel` is shown with
-  `panel-body` on `prs`.
-- The last result is saved in localStorage (`pr-inbox.cache.v1`) and shown at
-  once on start.
-- After each refresh the count of non-bot, non-stale review requests is written
-  to `shared("prinbox.review")`, only when it changed. The quick-links PRs
-  button shows it.
-- Clicking a row: a local space whose branch equals the PR's head branch is
-  selected (`space.select`); otherwise the PR opens in the browser. ↗ always
-  opens the browser.
-- On first start it adds `"prs"` to `shared("workspace.panels")`, so Herdr's tab
-  bar keeps this panel per space like Files and Changes.
-- `props.bare` (sheet layouts): no rounded frame or border, a 32px header with
-  12.5px text and a medium-weight title, no line under it.
+- Refresh: one `gh api graphql` with `viewer`, `mine` and `review` PR searches
+  (50 each: review decision, mergeable, size, unresolved threads, review
+  requests and your reviews, last commit's check rollup) and three issue
+  searches (30 each: labels, `closedByPullRequestsReferences`). Then a second
+  request for Actions: your 30 newest PRs' last commit's check suites from the
+  GitHub Actions app (`filterBy: { appId: 15368 }`) with up to 20 check runs
+  each; the latest run per workflow name is kept. Together they made GitHub
+  answer 502.
+- Needs you: your non-draft PRs with failing CI, changes requested, unresolved
+  threads, approved + mergeable + CI not running, or conflicts; plus review
+  requests that aren't from bots or idle 30+ days. Its size goes to
+  `shared("github.needs")` (only on change) for the top bar.
+- Re-review: you reviewed before, and the last commit is newer than your last
+  review. Team: the requested team when you weren't requested by name.
+- Alerts: `repository.vulnerabilityAlerts(states: OPEN, first: 50)` for the
+  repos of your PRs (10 at most), aliased in one request; repos you can't read
+  alerts for are skipped. Cached 15 minutes; "N more on GitHub" when a repo has
+  over 50.
+- Timers: every 30s, refresh after 3 minutes shown or 10 hidden; nothing while
+  `window()?.visible` is false; opening the panel refreshes data over a minute
+  old. Cache `pr-inbox.cache.v2`, view `pr-inbox.view` (localStorage).
+- `refresh` can be called from render: it requests the redraw from its task,
+  never synchronously (gpui forbids `cx.notify()` while rendering). A loading
+  flag left by a reload is ignored once its task is gone.
+- Commands (`nextCommand`): `prs`, `issues`, `actions`, or a sub-tab (`needs`,
+  `review`, `mine`, `assigned`, `mentioned`, `created`, `runs`, `alerts`)
+  select it and show the panel; mod.json lists four in the palette.
+- `props.bare` (sheet layouts): no rounded frame or border, 32px header.
+- Adds `prs` to `shared("workspace.panels")`, so Herdr's sheet tabs remember it
+  per space.
 
 ## Built from
 
-- In a layout: a block `{ "mod": "pr-inbox" }` with id `prs` in the
-  `panel-body` stack. Otherwise `mod.json` overlay `{ kind: "dialog", width:
-  480, height: 0.8 }`, opened by `mod.open:pr-inbox` (`keys.json` binds
-  `cmd-alt-p`) or the quick-links PRs button.
-- herdr: `exec`, `run` (`space.select`), `spaces`, `shared`, `setShared`,
-  `layout`, `props`, `theme`, `checking`; gpui-base `Scrollbar`.
-- Programs: `gh` (signed in) and `open`.
+- A `panel-body` child `{ id: "prs", content: { mod: "pr-inbox", props: { bare: true } } }`,
+  or a dialog (`mod.open`, mod.json `overlay`).
+- herdr: `exec`, `run`, `theme`, `spaces`, `shared`, `setShared`, `checking`,
+  `layout`, `props`, `window`, `nextCommand`. `gh` signed in (`repo` scope).
+- Icons: `pr`, `issue`, `check-circle`, `x-circle`, `run`, `shield` (.svg).
 
 ## Watch out
 
-- `setShared` re-renders every mod, so write the count only when it changes.
-- A copy keeps running while its block is hidden, timers included. Refresh
-  slowly when hidden instead of stopping, or the top bar's count goes stale.
-- The list needs a definite height to scroll: a `flex_1` `relative` box with an
-  `absolute inset_0` list and a `Scrollbar.vertical` over it.
-- A mod copy starts only when its block first shows, so the count appears after
-  the panel has been opened once.
-- The review queue is mostly bots in busy repos. Fold them, don't drop them.
+- Keep the Actions request separate from the main one: together they cost
+  enough that GitHub answers 502.
+- Never `cx.notify()` synchronously in a method render can call.
+- Read only for now: re-run, cancel and worktree buttons would write through
+  `gh`.
 
 ## Done when
 
-- Opening the panel lists the PRs requesting your review with author, state,
-  CI dot and age, and "Yours" lists your own.
-- A row for a branch you have a space on says "space", and clicking it selects
-  that space.
-- Bot PRs and PRs idle for 30+ days sit behind folded rows with counts.
-- After a restart the list shows before `gh` returns, then updates.
-- The quick-links PRs button shows the same review count.
+- PRs › Needs you lists your PRs that need action and review requests, and
+  the top bar's GitHub button shows the same count.
+- Actions › Runs shows failing runs with the failed check; **log** opens it.
+- Actions › Alerts lists Dependabot alerts by severity.
+- Opening the panel never shows a render error.

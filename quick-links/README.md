@@ -10,7 +10,7 @@ pane header mod it puts each pane's own links in its header instead.
 
 | Button | When | Click |
 | --- | --- | --- |
-| **PRs** `3` | `pr-inbox` is installed | opens the PR inbox; the count is PRs waiting on your review |
+| **GitHub** `3` | `pr-inbox` is installed | toggles the GitHub panel; the count is PRs that need you (yours to act on, reviews asked) |
 | **Linear** `2` | `linear-panel` is installed | toggles the Linear panel; the count is unread Linear notifications |
 | repo | the folder has a GitHub `origin` | opens the repo |
 | `#482` + CI dot | the branch has a PR | opens the PR; while CI fails, the failing run |
@@ -41,7 +41,7 @@ the repo and editor chips first, then Linear.
 ```
 
 With a layout option `links` (`custom-herdr` has it as Settings › Look ›
-Branch links), `headers` keeps only **PRs** and **Worktree** in the top bar and
+Branch links), `headers` keeps only **GitHub**, **Linear** and **Worktree** in the top bar and
 `topbar` leaves the pane headers plain.
 
 ## Command palette

@@ -6,7 +6,7 @@ Mods and a layout for the [Herdr](https://herdr.dev) desktop app, built around
 one git worktree per Linear issue: GitHub, PR, CI and Linear links for the
 focused terminal and in every pane's header, a worktrees panel with each
 worktree's agent status, a Linear panel (your issues, your branch's project,
-your notifications), a PR inbox, markdown previews, rate-limit gauges, and
+your notifications), a GitHub panel (PRs that need you, issues, Actions runs and alerts), markdown previews, rate-limit gauges, and
 "open in your editor" everywhere.
 
 ![The custom-herdr layout: each pane's header shows its worktree's PR and Linear issue, the Worktrees panel open on the right](custom-herdr/screenshot.png)
@@ -22,10 +22,10 @@ and a screenshot. Take one or all.
 
 | Unit | What it is |
 | --- | --- |
-| [`quick-links`](quick-links) | Top bar, or each pane's header: GitHub repo, the branch's PR with a CI dot, open PRs in other repos that name the branch's Linear issue, the Linear issue, your editor. Linear chips add priority, due date or project progress. Adds **PRs**, **Linear**, **Worktree** and **Merged · clean up** when `pr-inbox` / `linear-panel` / `issue-worktree` are installed |
+| [`quick-links`](quick-links) | Top bar, or each pane's header: GitHub repo, the branch's PR with a CI dot, open PRs in other repos that name the branch's Linear issue, the Linear issue, your editor. Linear chips add priority, due date or project progress. Adds **GitHub**, **Linear**, **Worktree** and **Merged · clean up** when `pr-inbox` / `linear-panel` / `issue-worktree` are installed |
 | [`issue-worktree`](issue-worktree) | Side panel, or dialog (⌘⌥N): make `<repo>/.worktrees/<name>` on branch `<name>` from a fresh `origin/master`; list worktrees with PR, CI, Linear title and status, and their agent's state; rename, remove, open in your editor |
 | [`linear-panel`](linear-panel) | Side panel: your open Linear issues (one click to a worktree), the Linear project your branch belongs to (progress, milestones, issues with PRs), and your Linear notifications, counted on the top bar's Linear button |
-| [`pr-inbox`](pr-inbox) | PRs waiting on your review and your own, across repos. A side panel in `custom-herdr`, a dialog (⌘⌥P) anywhere else |
+| [`pr-inbox`](pr-inbox) | The GitHub panel: PRs (needs you, review, yours), Issues (assigned, mentioning you, yours), Actions (runs on your PRs, failing first; Dependabot alerts). A side panel in `custom-herdr`, a dialog (⌘⌥P) anywhere else. Read only |
 | [`files-md`](files-md) | Herdr's Files panel, plus rendered markdown (images included), Ctrl/Cmd-clicked terminal file paths opening in it at their line, wrap, and open in your editor |
 | [`changes-editor`](changes-editor) | Herdr's Changes panel, plus open in your editor |
 | [`usage-limits`](usage-limits) | Sidebar: Claude (each account) and Codex rate limits as status-line style gauges with reset times |
@@ -131,7 +131,7 @@ They're trusted code, like any Herdr mod, and run as you:
 | --- | --- | --- | --- |
 | quick-links | `git` (remote, branch, rev-parse), `gh pr view`, `gh search prs`, your editor, `open`; with a Linear key: `security`, `curl` | GitHub, through `gh`; Linear's API | reads `herdr-mods.json` and other mods' `mod.json`; reads the Linear key from the Keychain |
 | issue-worktree | `git` (fetch, worktree add/move/remove, branch -m/-D, status), `lsof` and `ps` (what's running in a worktree), `gh api graphql`, your editor; with a Linear key: `security`, `curl` | GitHub (`gh`), your git remote (`git fetch`), Linear's API | appends `.worktrees/` to the repo's `.git/info/exclude` when it isn't ignored; reads `herdr-mods.json`; reads the Linear key from the Keychain |
-| pr-inbox | `gh api graphql`, `open` | GitHub, through `gh` | none |
+| pr-inbox | `gh api graphql` (read only), `open` | GitHub, through `gh` | none |
 | linear-panel | `security`, `curl`, `git worktree list`, `open` | Linear's API (read only) | reads the Linear key from the Keychain and `herdr-mods.json` |
 | files-md | Herdr's own (`git`, file reads), your editor, `cp`/`curl`/`sips` for markdown images, `test -f` on a Cmd-clicked terminal path | remote images in markdown files (`curl`) | reads `herdr-mods.json`; caches images in `data/files-md/img` |
 | changes-editor | Herdr's own (`git`, file reads) plus your editor | none added | reads `herdr-mods.json` |

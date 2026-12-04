@@ -17,8 +17,8 @@ the roomy and the dense look.
   `sheet-side` except the usage block.
 - Right, from top to bottom:
   - A 46px row: Herdr's sheet tabs (`sheet-tabs`: tabs, Files, Changes) taking
-    the width, then the quick-links block: **PRs** with a count of PRs waiting
-    on your review, **Worktree** with a count of the repo's worktrees, and in
+    the width, then the quick-links block: **GitHub** with a count of PRs that
+    need you, **Linear** with unread notifications, **Worktree** with a count of the repo's worktrees, and in
     "Top bar" mode the branch links. quick-links sizes the block to its
     buttons.
   - The sheet: the active tab's panes, 32px pane headers, and to their right

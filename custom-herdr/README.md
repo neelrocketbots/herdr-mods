@@ -13,10 +13,10 @@ inbox.
 - `layouts/custom-herdr.json`: Herdr's `main` layout (0.1.20) with:
   - pane headers drawn by `quick-links`: Herdr's header plus chips for the
     pane's repo, PR (with its CI dot), Linear issue and editor;
-  - a `quick-links` block beside the tabs: **PRs**, **Linear** and **Worktree**, plus the
+  - a `quick-links` block beside the tabs: **GitHub**, **Linear** and **Worktree**, plus the
     branch links when you put them in the top bar (see Settings › Look);
   - the side panel stack holding `files` (`files-md`), `changes`
-    (`changes-editor`), `prs` (`pr-inbox`), `worktrees` (`issue-worktree`) and
+    (`changes-editor`), `prs` (`pr-inbox`, the GitHub panel), `worktrees` (`issue-worktree`) and
     `linear` (`linear-panel`),
     all embedded frameless (`bare`) like Herdr's own;
   - a `usage` block (`usage-limits`) above the sidebar footer;

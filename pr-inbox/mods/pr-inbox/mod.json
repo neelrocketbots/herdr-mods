@@ -1,1 +1,31 @@
-{ "place": "none", "title": "PR inbox", "overlay": { "kind": "dialog", "width": 480, "height": 0.8 } }
+{
+  "place": "none",
+  "title": "GitHub",
+  "overlay": {
+    "kind": "dialog",
+    "width": 480,
+    "height": 0.8
+  },
+  "palette": [
+    {
+      "title": "Custom: GitHub \u00b7 PRs that need you",
+      "command": "pr-inbox.needs",
+      "words": "github pull requests review"
+    },
+    {
+      "title": "Custom: GitHub \u00b7 issues",
+      "command": "pr-inbox.issues",
+      "words": "github issues assigned"
+    },
+    {
+      "title": "Custom: GitHub \u00b7 Actions runs",
+      "command": "pr-inbox.runs",
+      "words": "github actions ci workflow runs failing"
+    },
+    {
+      "title": "Custom: GitHub \u00b7 Dependabot alerts",
+      "command": "pr-inbox.alerts",
+      "words": "github dependabot security alerts vulnerabilities"
+    }
+  ]
+}
