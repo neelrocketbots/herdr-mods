@@ -9,8 +9,8 @@
 //            for it in the focused terminal's repo, through issue-worktree.
 //   Project  the Linear project the focused branch names (herdr-mods.json
 //            linear.projectBranchPrefixes, e.g. flight/<slug>): status, progress,
-//            lead, target, milestones, and its issues with assignee and
-//            linked PRs. Only when the branch names one.
+//            lead, target, milestones, resource chips (links and Linear
+//            documents), and its issues with assignee and linked PRs. Only when the branch names one.
 //   Inbox    your latest Linear notifications, unread first marked. Click
 //            opens the issue or project. The unread count goes to
 //            shared("linear.unread") for the top bar's Linear button.
@@ -37,6 +37,16 @@ const FOLDED = new Set(["backlog", "completed"]);
 const ago = (iso) => {
   const d = (Date.now() - Date.parse(iso)) / 1000;
   return d < 3600 ? `${Math.max(1, Math.round(d / 60))}m` : d < 86400 ? `${Math.round(d / 3600)}h` : `${Math.round(d / 86400)}d`;
+};
+// "Notion", "Figma", "GitHub" for well-known link hosts, else the bare host.
+const HOSTS = { "notion.so": "Notion", "notion.com": "Notion", "figma.com": "Figma", "github.com": "GitHub",
+  "google.com": "Google", "slack.com": "Slack", "loom.com": "Loom" };
+const host = (url) => {
+  try {
+    const h = new URL(url).hostname.replace(/^www\./, "");
+    const k = Object.keys(HOSTS).find((d) => h === d || h.endsWith(`.${d}`));
+    return k ? HOSTS[k] : h;
+  } catch { return ""; }
 };
 // Urgent first, no priority last, then the most recently updated.
 const byPriority = (a, b) => ((a.priority || 9) - (b.priority || 9)) || (Date.parse(b.updated ?? 0) - Date.parse(a.updated ?? 0));
@@ -119,7 +129,8 @@ export default class LinearPanel extends View {
       if (!shown) return;
       if (old(this.mine, SHOWN_MS)) this.load(cx, "mine");
       const slug = this.slug();
-      if (slug && old(this.projects[slug], SHOWN_MS)) this.load(cx, "project", slug);
+      const pr = this.projects[slug];  // cached before resources existed: reload
+      if (slug && (old(pr, SHOWN_MS) || (pr.data && !pr.data.docs))) this.load(cx, "project", slug);
       this.loadTrees(cx);
     });
   }
@@ -261,6 +272,23 @@ export default class LinearPanel extends View {
         .child(div().w(30).flex_none().text_right().text_color(t.dim).child(`${Math.round(m.progress ?? 0)}%`))));
   }
 
+  // The project's resources as chips under the project card: its links
+  // (Notion, Figma, …, with the host after the name) then its Linear
+  // documents, newest edit first, wrapping onto more lines. Click opens one.
+  resources(p, t) {
+    const items = [...(p.links ?? []).map((l) => ({ ...l, note: host(l.url), tip: l.url })),
+      ...(p.docs ?? []).map((d) => ({ ...d, note: "",
+        tip: [`Linear document: ${d.title}`, d.by && `By ${d.by}`, `Edited ${ago(d.updated)} ago`].filter(Boolean).join("\n") }))];
+    if (!items.length) return [];
+    return [h_flex().id("lp-res").flex_none().flex_wrap().px(8).pt(2).pb(6).gap(4)
+      .children(items.map((r) => h_flex().id(`lr-${r.id}`).flex_none().h(22).px(7).gap(5).items_center().rounded(6)
+        .bg(t.raised).cursor_pointer().text_size(11.5).text_color(t.muted)
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .tooltip(`${r.tip}\nClick: open`).on_click(() => this.openUrl(r.url))
+        .child(div().max_w(170).truncate().child(r.title))
+        .when(Boolean(r.note), (el) => el.child(div().flex_none().text_size(10.5).text_color(t.dim).child(r.note)))))];
+  }
+
   inboxRow(n, t) {
     return v_flex().id(`ln-${n.id}`).flex_none().px(10).py(7).gap(2).rounded(7).cursor_pointer()
       .hover((s) => s.bg(t.hover)).on_click(() => this.openUrl(n.url))
@@ -299,7 +327,7 @@ export default class LinearPanel extends View {
       empty = this.mine ? "No open issues assigned to you" : this.loading.has("mine") ? "Loading your issues…" : "";
     } else if (tab === "project") {
       const p = proj?.data;
-      rows = p ? [this.projectHead(p, t), ...this.groups(p.issues, t, `project:${slug}`, { project: false, assignee: true })] : [];
+      rows = p ? [this.projectHead(p, t), ...this.resources(p, t), ...this.groups(p.issues, t, `project:${slug}`, { project: false, assignee: true })] : [];
       empty = proj && !p ? `No Linear project whose URL ends in ${slug}` : "Loading the project…";
     } else {
       const list = this.inbox?.list ?? [];
