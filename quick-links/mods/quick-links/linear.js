@@ -83,8 +83,9 @@ export async function issueStatus(ids) {
 // `prefixes` (herdr-mods.json `linear.projectBranchPrefixes`, e.g. ["flight/"]) and
 // naming no issue, the rest of it (`flight/voice-routing-fallback-and-distribution`
 // -> `voice-routing-fallback-and-distribution`). Project URLs end in
-// `/project/<that slug>-<hash>`, so only an exact match counts: projects with
-// similar names (`mobile-voice-routing-…`) don't.
+// `/project/<that slug>-<hash>`, so only a match of the slug counts (filler
+// words like "and" aside, see sameSlug): projects with similar names
+// (`mobile-voice-routing-…`) don't.
 export function projectSlug(branch, prefixes) {
   const list = typeof prefixes === "string" ? [prefixes] : Array.isArray(prefixes) ? prefixes : [];
   const prefix = list.find((p) => typeof p === "string" && p && branch?.startsWith(p));
@@ -98,6 +99,18 @@ const packProject = (n) => ({ id: "Project", title: n.name, url: n.url, slugId: 
   type: n.status?.type ?? "", color: hex(n.status?.color), progress: n.progress ?? null, target: n.targetDate ?? null,
   lead: n.lead?.displayName ?? null });
 
+// Whether a project URL (`…/project/<slug>-<hash>`) has the branch's slug,
+// ignoring filler words: Linear spells "&" as "and" in slugs, so
+// `instagram-facebook-private-replies` matches the project
+// `instagram-and-facebook-private-replies-e39039b4273a`. Every other word
+// must match in order, so `pmp-project-instagramfacebook-…` doesn't.
+const FILLER = new Set(["and", "the", "a", "an", "of", "for", "to", "in", "on", "with"]);
+const words = (slug) => slug.split("-").filter((w) => w && !FILLER.has(w)).join("-");
+function sameSlug(url, slug) {
+  const m = (url ?? "").match(/\/project\/([a-z0-9-]+)-[0-9a-f]{8,}\/?$/);
+  return Boolean(m) && (m[1] === slug || words(m[1]) === words(slug));
+}
+
 // Slugs -> { [slug]: { id: "Project", title, url, state, type, color } | null }
 // (the same shape as an issue's status). One request, one aliased
 // searchProjects per slug, searching the slug's words.
@@ -110,8 +123,7 @@ export async function projectStatus(slugs) {
   if (!data) throw new Error(errors[0]?.message ?? "Linear request failed");
   const out = {};
   want.forEach((slug, i) => {
-    const end = new RegExp(`/project/${slug}-[0-9a-f]{8,}/?$`);
-    const n = (data[`p${i}`]?.nodes ?? []).find((n) => end.test(n.url ?? ""));
+    const n = (data[`p${i}`]?.nodes ?? []).find((n) => sameSlug(n.url, slug));
     out[slug] = n ? packProject(n) : null;
   });
   return out;
