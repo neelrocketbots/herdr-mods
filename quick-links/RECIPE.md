@@ -122,6 +122,14 @@ pane's links as chips.
   change as `shared("herdr-mods.editor")`. Invalid JSON gives one error toast
   until it's fixed.
 - The block resizes itself to its content plus 10px (`layout.resize`).
+- ↑↓± counts: `git status --porcelain=v2 --branch` in the folder, at most every
+  10s per folder (module-scope cache `C.git`, shared by every instance):
+  `# branch.ab +A -B` gives ↑A ↓B (none without an upstream), and lines starting
+  `1 `, `2 `, `u ` or `? ` count as ±. Shown in monospace 11.5px `dim` after
+  `folder · branch` in pane headers (tooltip "3 commits to push · …"), and after
+  the repo button's label in the top bar; nothing when all are 0. Use
+  `flex_shrink_1()` for the folder text: `flex_shrink()` takes a number and
+  throws without one.
 - Pane headers: one instance per pane, each looking up its own pane's folder
   and branch (`panes()`, the machine from the space holding its tab). Caches,
   settings and in-flight lookups live at module scope, shared by every

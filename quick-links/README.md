@@ -20,6 +20,10 @@ in the top bar. Plus buttons for the GitHub, Linear and Worktrees panels.
 The CI dot is green, yellow or red; its tooltip names failing checks. Links
 refresh when an agent in the folder finishes a turn.
 
+After the branch, **↑3 ↓1 ±5**: commits to push, commits to pull, files not
+committed (nothing when clean). In the pane header, or on the repo button in
+top bar mode.
+
 ## Pane headers or top bar
 
 As the layout's pane header mod, each pane shows its own branch's links:

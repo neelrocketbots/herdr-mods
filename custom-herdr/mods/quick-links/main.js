@@ -47,6 +47,7 @@ const TICK_MS = 300;
 const WT_TTL = 60_000; // worktree counts for the Worktree badge
 const WT_CHANGED = "issue-worktree.changed"; // issue-worktree bumps it after create/rename/remove
 const REFRESH_MS = 20_000;
+const GIT_MS = 10_000; // ↑↓± counts: git status is local, so check often
 const icon = (name) => `mods/quick-links/${name}.svg`;
 const PR_COLOR = { OPEN: "ansi2", MERGED: "ansi5", CLOSED: "ansi1" };
 
@@ -95,7 +96,19 @@ const C = {
   installed: { "issue-worktree": false, "pr-inbox": false, "linear-panel": false }, // companion mods present?
   dirty: false,        // caches changed since the last save
   restored: false,
+  git: new Map(),      // machine|cwd -> { value: { ahead, behind, dirty, upstream } | null, at }: ↑↓± counts
 };
+
+// ↑ commits not pushed, ↓ commits to pull, ± files not committed; "" when clean.
+function gitCounts(g) {
+  if (!g) return { text: "", tip: "" };
+  const parts = [], tips = [];
+  if (g.ahead) { parts.push(`↑${g.ahead}`); tips.push(`${g.ahead} commit${g.ahead === 1 ? "" : "s"} to push`); }
+  if (g.behind) { parts.push(`↓${g.behind}`); tips.push(`${g.behind} commit${g.behind === 1 ? "" : "s"} to pull`); }
+  if (g.dirty) { parts.push(`±${g.dirty}`); tips.push(`${g.dirty} file${g.dirty === 1 ? "" : "s"} not committed`); }
+  if (!g.upstream) tips.push("no upstream branch");
+  return { text: parts.join(" "), tip: tips.join(" · ") };
+}
 
 export default class QuickLinks extends View {
   init(_props, cx) {
@@ -262,6 +275,7 @@ export default class QuickLinks extends View {
     if (mark && this.agentMark && mark > this.agentMark) { this.staleBefore = mark; this.at = 0; }
     this.agentMark = mark;
     const now = Date.now();
+    if (ctx) { this.gitKey = this.repoKey(ctx); this.maybeGit(ctx, cx); }
     if (key === this.key && now - this.at < REFRESH_MS) return;
     this.key = key;
     this.at = now;
@@ -324,6 +338,30 @@ export default class QuickLinks extends View {
         if (gen !== this.gen) return;
       }
       this.apply(this.build(ctx, branch), cx);
+    });
+  }
+
+  // The ↑↓± counts for ctx's folder: one `git status`, at most every GIT_MS.
+  // Shared by every instance; each redraws when what it shows changes.
+  maybeGit(ctx, cx) {
+    const k = this.repoKey(ctx);
+    const seen = JSON.stringify(C.git.get(k)?.value ?? null);
+    if (seen !== this.gitSeen) { this.gitSeen = seen; if (this.header() ? this.shows() : true) cx.notify(); }
+    const hit = C.git.get(k);
+    if (hit && Date.now() - hit.at < GIT_MS) return;
+    cx.spawn(async (cx) => {
+      await this.once(`git|${k}`, async () => {
+        const out = await output("git", ["status", "--porcelain=v2", "--branch"], ctx, 5000);
+        let value = null;
+        if (out !== null) {
+          const ab = out.match(/^# branch\.ab \+(\d+) -(\d+)$/m);
+          value = { ahead: ab ? Number(ab[1]) : 0, behind: ab ? Number(ab[2]) : 0, upstream: Boolean(ab),
+            dirty: out.split("\n").filter((l) => /^[12u?] /.test(l)).length };
+        }
+        C.git.set(k, { value, at: Date.now() });
+      });
+      const now = JSON.stringify(C.git.get(k)?.value ?? null);
+      if (now !== this.gitSeen) { this.gitSeen = now; cx.notify(); }
     });
   }
 
@@ -560,6 +598,9 @@ export default class QuickLinks extends View {
       .child(svg(icon(l.icon)).size(14).text_color(!l.color ? t.muted : l.color.startsWith("#") ? l.color : t[l.color]))
       .child(div().max_w(160).truncate().child(l.label))
       .when(Boolean(l.note), (el) => el.child(div().flex_none().text_size(11).text_color(t[l.noteColor] ?? t.dim).child(l.note)))
+      // The repo button carries the focused folder's ↑↓± counts (read at draw time).
+      .when(l.id === "repo" && Boolean(gitCounts(C.git.get(this.gitKey)?.value).text), (el) => el.child(div().flex_none().text_size(11)
+        .font_family("monospace").text_color(t.dim).child(gitCounts(C.git.get(this.gitKey)?.value).text)))
       .when(Boolean(l.dot), (el) => el.child(div().size(6).rounded(3).flex_none().bg(t[l.dot])))
       .when(l.badge > 0, (el) => el.child(div().px(5).rounded(8).text_size(10.5).bg(t.accent).text_color(t.background).child(String(l.badge))));
     // PRs: toggles the pr-inbox panel (the layout's panel-body child "prs"),
@@ -637,6 +678,7 @@ export default class QuickLinks extends View {
       : w >= 340 ? l.id === "pr" || l.id.startsWith("pr-issue-") || l.id === "cleanup"
       : false;
     const chips = this.links.filter((l) => l.id !== "worktree").filter(keep);
+    const counts = p.cwd ? gitCounts(C.git.get(`${spaces().find((s) => s.tabs?.some((x) => x.id === p.tab))?.machine ?? ""}|${p.cwd}`)?.value) : { text: "" };
     const iconOnly = (l) => l.id === "repo" || l.id === "editor";
     const chip = (l) => h_flex().id(`qh-${pane}-${l.id}`).h(22).px(iconOnly(l) ? 5 : 7).gap(5).flex_none().items_center().rounded(6)
       .text_size(11.5).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -665,7 +707,10 @@ export default class QuickLinks extends View {
         .on_click((_e, cx) => { cx.stop_propagation(); run("pane.zoom", { pane }); })
         .child(svg("mods/pane/unzoom.svg").size(12))
         .child(`Zoomed · ${all.filter((o) => o.tab === p.tab).length} panes`)))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(p.branch ? `${tilde(p.cwd)} · ${p.branch}` : tilde(p.cwd)))
+      .child(h_flex().flex_1().min_w(0).gap(8).items_center()
+        .child(div().flex_shrink_1().min_w(0).truncate().text_color(t.dim).child(p.branch ? `${tilde(p.cwd)} · ${p.branch}` : tilde(p.cwd)))
+        .when(Boolean(counts.text), (el) => el.child(div().id(`ph-git-${pane}`).flex_none().font_family("monospace").text_size(11.5)
+          .text_color(t.dim).tooltip(counts.tip).child(counts.text))))
       .when(st === "working", (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", (el) => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(st === "done", (el) => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
