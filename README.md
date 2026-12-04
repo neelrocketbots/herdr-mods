@@ -64,7 +64,8 @@ Requires Herdr 0.1.18 or newer, `git`, `jq`, and `gh` signed in (`gh auth status
   "editor": "zed",
   "linear": {
     "your-github-org": "your-linear-workspace"
-  }
+  },
+  "linearProjectPrefixes": ["flight/"]
 }
 ```
 
@@ -77,6 +78,12 @@ Requires Herdr 0.1.18 or newer, `git`, `jq`, and `gh` signed in (`gh auth status
   Linear workspace slug (the part after `linear.app/`); `"*"` maps every repo.
   Linear links, and the lookup of PRs in other repos that name the branch's
   issue, only appear for mapped owners.
+- `linearProjectPrefixes` (optional): branch prefixes that name a Linear
+  project rather than an issue. `flight/voice-routing-fallback-and-distribution`
+  shows the project whose URL is
+  `linear.app/<workspace>/project/voice-routing-fallback-and-distribution-<hash>`,
+  with its status (an exact match, so similarly named projects don't count).
+  Needs the Linear API key below; branches with an issue ID keep the issue.
 
 Changes apply within a few seconds. Other knobs are constants at the top of each
 `main.js` (see each unit's RECIPE.md).

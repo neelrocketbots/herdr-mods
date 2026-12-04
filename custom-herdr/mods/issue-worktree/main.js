@@ -33,8 +33,8 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
 import { exec, run, props, closeOverlay, theme, checking, focused, spaces, panes, agents, home, notify, shared, setShared, layout } from "herdr";
 import { ciSummary, CI_COLOR, CI_WORD } from "./ci.js";
-import { openInEditor, editorName } from "./editor.js";
-import { linearId, issueStatus, STATUS_COLOR } from "./linear.js";
+import { openInEditor, editorName, readSettings } from "./editor.js";
+import { linearId, issueStatus, projectSlug, projectStatus, STATUS_COLOR } from "./linear.js";
 
 const BASE = { remote: "origin", branch: "master" };
 const LIST_MAX = 320; // px of worktree list before it scrolls (dialog)
@@ -95,7 +95,7 @@ async function runningIn(path) {
 const PR_CACHE = new Map(); // root -> { at, prs: { [branch]: pr | null } }
 const PR_TTL = 60_000;
 // Linear status per issue ID, the same way; no API key: {} (asked again after STATUS_TTL).
-const STATUS_CACHE = { at: 0, issues: {} };
+const STATUS_CACHE = { at: 0, issues: {}, projects: {} }; // projects: slug -> status (linearProjectPrefixes)
 const STATUS_TTL = 60_000;
 
 // One GraphQL request for every branch's latest PR (open, merged or closed)
@@ -293,10 +293,13 @@ export default class IssueWorktree extends View {
     const root = this.repo.root;
     const list = await worktrees(root);
     const cached = PR_CACHE.get(root);
+    // herdr-mods.json linearProjectPrefixes: a `flight/<slug>` branch shows its Linear project's status.
+    const prefixes = await readSettings().then((s) => s.linearProjectPrefixes ?? [], () => []);
     for (const c of list) {
       c.pr = c.branch ? cached?.prs[c.branch] : undefined;
       c.issue = c.branch ? linearId(c.branch) : null;
-      c.status = c.issue ? STATUS_CACHE.issues[c.issue] : undefined;
+      c.project = c.branch ? projectSlug(c.branch, prefixes) : null;
+      c.status = c.issue ? STATUS_CACHE.issues[c.issue] : c.project ? STATUS_CACHE.projects[c.project] : undefined;
     }
     this.list = list;
     cx.notify();
@@ -315,17 +318,23 @@ export default class IssueWorktree extends View {
   // Every row's Linear issue status in one request (none without a Linear API key).
   async reloadStatus(cx, force) {
     const ids = [...new Set(this.list.map((c) => c.issue).filter(Boolean))];
-    if (!ids.length) return;
-    if (!force && Date.now() - STATUS_CACHE.at < STATUS_TTL && ids.every((id) => id in STATUS_CACHE.issues)) return;
+    const slugs = [...new Set(this.list.map((c) => c.project).filter(Boolean))];
+    if (!ids.length && !slugs.length) return;
+    if (!force && Date.now() - STATUS_CACHE.at < STATUS_TTL && ids.every((id) => id in STATUS_CACHE.issues)
+      && slugs.every((p) => p in STATUS_CACHE.projects)) return;
     if (!force && Date.now() - STATUS_CACHE.at < STATUS_TTL && STATUS_CACHE.out) return;
     try {
-      STATUS_CACHE.issues = { ...STATUS_CACHE.issues, ...(await issueStatus(ids)) };
+      if (ids.length) STATUS_CACHE.issues = { ...STATUS_CACHE.issues, ...(await issueStatus(ids)) };
+      if (slugs.length) STATUS_CACHE.projects = { ...STATUS_CACHE.projects, ...(await projectStatus(slugs)) };
       STATUS_CACHE.out = false;
     } catch {
       STATUS_CACHE.out = true; // no API key, or Linear unreachable
     }
     STATUS_CACHE.at = Date.now();
-    for (const c of this.list) if (c.issue) c.status = STATUS_CACHE.issues[c.issue];
+    for (const c of this.list) {
+      if (c.issue) c.status = STATUS_CACHE.issues[c.issue];
+      else if (c.project) c.status = STATUS_CACHE.projects[c.project];
+    }
     cx.notify();
   }
 
@@ -554,7 +563,7 @@ export default class IssueWorktree extends View {
             .when(Boolean(ci), (el) => el.child(div().size(6).rounded(3).bg(t[CI_COLOR[ci.state]])))))
           .when(Boolean(c.status), (el) => el.child(h_flex().id(`iw-st-${i}`).flex_none().gap(4).items_center().px(5).py(1).rounded(5)
             .text_size(11).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.raised).text_color(t.foreground))
-            .tooltip(`${c.status.id}: ${c.status.title}${c.status.id !== c.issue ? ` (was ${c.issue})` : ""}`)
+            .tooltip(c.project && !c.issue ? `Linear project · ${c.status.state}: ${c.status.title}` : `${c.status.id}: ${c.status.title}${c.status.id !== c.issue ? ` (was ${c.issue})` : ""}`)
             .on_click((_e, cx) => { cx.stop_propagation(); exec("open", [c.status.url]).catch(() => {}); })
             .child(svg("mods/issue-worktree/linear.svg").size(12).text_color(c.status.color ?? t[STATUS_COLOR[c.status.type] ?? "muted"]))
             .child(c.status.state)))

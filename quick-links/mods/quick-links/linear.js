@@ -1,6 +1,7 @@
 // Shared: identical copies in quick-links and issue-worktree (mods can't
 // import across folders).
-// Linear issue IDs in branch names, and their status from Linear's API.
+// Linear issue IDs in branch names, and their status from Linear's API; a
+// branch with no issue ID may name a Linear project instead.
 //
 // Status needs a Linear personal API key (Linear: Settings → Account →
 // Security & access → Personal API keys; read access is enough), in the macOS
@@ -75,5 +76,41 @@ export async function issueStatus(ids) {
   return out;
 }
 
-// Theme color for a status without a usable Linear color, by its type.
-export const STATUS_COLOR = { triage: "ansi1", backlog: "dim", unstarted: "muted", started: "ansi3", completed: "ansi5", canceled: "dim" };
+// A Linear project named by the branch: for a branch starting with one of
+// `prefixes` (herdr-mods.json `linearProjectPrefixes`, e.g. ["flight/"]) and
+// naming no issue, the rest of it (`flight/voice-routing-fallback-and-distribution`
+// -> `voice-routing-fallback-and-distribution`). Project URLs end in
+// `/project/<that slug>-<hash>`, so only an exact match counts: projects with
+// similar names (`mobile-voice-routing-…`) don't.
+export function projectSlug(branch, prefixes) {
+  const list = typeof prefixes === "string" ? [prefixes] : Array.isArray(prefixes) ? prefixes : [];
+  const prefix = list.find((p) => typeof p === "string" && p && branch?.startsWith(p));
+  if (!prefix || linearId(branch)) return null;
+  const slug = branch.slice(prefix.length).toLowerCase();
+  return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) ? slug : null;
+}
+
+// Slugs -> { [slug]: { id: "Project", title, url, state, type, color } | null }
+// (the same shape as an issue's status). One request, one aliased
+// searchProjects per slug, searching the slug's words.
+export async function projectStatus(slugs) {
+  const want = [...new Set(slugs)];
+  if (!want.length) return {};
+  const fields = want.map((slug, i) =>
+    `p${i}: searchProjects(term: ${JSON.stringify(slug.replace(/-/g, " "))}, first: 10) { nodes { name url status { name type color } } }`).join("\n");
+  const { data, errors } = await graphql(`query { ${fields} }`);
+  if (!data) throw new Error(errors[0]?.message ?? "Linear request failed");
+  const out = {};
+  want.forEach((slug, i) => {
+    const end = new RegExp(`/project/${slug}-[0-9a-f]{8,}/?$`);
+    const n = (data[`p${i}`]?.nodes ?? []).find((n) => end.test(n.url ?? ""));
+    out[slug] = n ? { id: "Project", title: n.name, url: n.url, state: n.status?.name ?? "", type: n.status?.type ?? "",
+      color: /^#[0-9a-f]{6}$/i.test(n.status?.color ?? "") ? n.status.color : null } : null;
+  });
+  return out;
+}
+
+// Theme color for a status without a usable Linear color, by its type
+// (issue states, then project states).
+export const STATUS_COLOR = { triage: "ansi1", backlog: "dim", unstarted: "muted", started: "ansi3", completed: "ansi5", canceled: "dim",
+  planned: "muted", paused: "dim" };

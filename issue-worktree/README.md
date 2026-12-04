@@ -17,7 +17,8 @@ its PR and CI, ready to open, rename or remove.
   first, filtered as you type, including ones nested deeper
   (`.worktrees/WEB-140/web`) or outside `.worktrees/`. Each row is titled by its
   folder, with the branch under it when that says more, then its PR (`#482 open`, `draft`,
-  `merged`) with a CI dot, its Linear issue's status when there's a Linear API
+  `merged`) with a CI dot, its Linear issue's status (or, for a `linearProjectPrefixes` branch such as
+  `flight/<slug>`, its Linear project's status) when there's a Linear API
   key ([setup](../README.md#linear-issue-status-optional); click opens the issue), `open` when a space shows
   it, else how long since its last commit.
 - **Agent status** (panel): when an agent works in the worktree, line two starts
