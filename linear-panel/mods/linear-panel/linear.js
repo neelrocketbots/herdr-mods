@@ -154,8 +154,8 @@ export function describe(s) {
 }
 
 // The Linear panel's data, each one request:
-// your open assigned issues; a project (by slugId) with milestones and its
-// issues (assignee, linked GitHub PRs); your notifications.
+// your open assigned issues; a project (by slugId) with milestones, its
+// links and documents, and its issues (assignee, linked GitHub PRs); your notifications.
 export async function myIssues() {
   const { data, errors } = await graphql(`query { viewer { assignedIssues(first: 100, orderBy: updatedAt,
     filter: { state: { type: { nin: ["completed", "canceled"] } } }) { nodes { ${FIELDS} updatedAt team { key } } } } }`);
@@ -169,11 +169,19 @@ const prsOf = (n) => (n.attachments?.nodes ?? []).map((a) => a.url?.match(/githu
 export async function projectDetail(slugId) {
   const { data, errors } = await graphql(`query { project(id: ${JSON.stringify(slugId)}) { ${PROJECT_FIELDS}
     projectMilestones { nodes { name targetDate progress } }
+    documents(first: 50) { nodes { id title url updatedAt creator { displayName } } }
+    externalLinks(first: 30) { nodes { id label url sortOrder } }
     issues(first: 150, orderBy: updatedAt) { nodes { ${FIELDS} attachments(first: 5) { nodes { url } } } } } }`);
   if (!data?.project) throw new Error(errors[0]?.message ?? "Linear project not found");
   const p = data.project;
   return { ...packProject(p),
     milestones: (p.projectMilestones?.nodes ?? []).map((m) => ({ name: m.name, target: m.targetDate, progress: m.progress })),
+    // Resources: the project's links (Linear's order), then its documents,
+    // newest edit first.
+    links: (p.externalLinks?.nodes ?? []).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+      .map((l) => ({ id: l.id, title: l.label || l.url, url: l.url })),
+    docs: (p.documents?.nodes ?? []).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+      .map((d) => ({ id: d.id, title: d.title, url: d.url, updated: d.updatedAt, by: d.creator?.displayName ?? null })),
     issues: p.issues.nodes.map((n) => ({ ...pack(n), prs: prsOf(n) })) };
 }
 

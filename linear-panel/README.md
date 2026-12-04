@@ -10,7 +10,8 @@ unread notifications.
 - **Mine**: your open issues by status, urgent first, with due dates.
   **worktree** creates `.worktrees/<ID>` for one (through `issue-worktree`).
 - **Project**: on a `flight/<slug>` branch, that project's progress,
-  milestones, and issues with assignee and PRs.
+  milestones, resource chips (its links and Linear documents), and issues with
+  assignee and PRs.
 - **Inbox**: your notifications, unread first.
 
 ⌘⇧P has an entry per tab.
