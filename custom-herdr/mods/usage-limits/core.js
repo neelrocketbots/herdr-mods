@@ -1,20 +1,10 @@
-// Shared core of the herdr-mods mods: quick-links, issue-worktree, pr-inbox,
-// linear-panel and usage-limits each keep a copy (mods can't import across
-// folders; keep them identical, scripts/check.sh checks). Domain helpers stay
-// in linear.js, ci.js and editor.js.
-//
-//   layout     panelSlot, showPanel, registerPanel
-//   context    focusedContext, inside, spaceAt
-//   state      loadJSON, saveJSON, setSharedIfChanged, paused, resumeDue
-//   links      openUrl
-//   time       ago
-//   panel      panelFrame, panelHeader, panelTitle, refreshControls, scrollList,
-//              foldHeader, row, chip, actionButton
+// Shared core of the herdr-mods mods (quick-links, issue-worktree, pr-inbox,
+// linear-panel, usage-limits): layout and panel lookups, context, cached state,
+// links, times, and the side panels' building blocks. Each mod keeps an
+// identical copy (mods can't import across folders; scripts/check.sh checks).
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar } from "gpui-base";
 import { exec, run, layout, shared, setShared, window, focused, panes, spaces } from "herdr";
-
-// ---- layout
 
 const find = (n, id) => !n || typeof n !== "object" ? null : n.id === id ? n : (n.children ?? []).reduce((f, c) => f ?? find(c, id), null);
 
@@ -38,8 +28,6 @@ export function registerPanel(id) {
   if (!panels.includes(id)) setShared("workspace.panels", [...panels, id]);
 }
 
-// ---- context
-
 // The focused terminal's folder, branch and machine; null without a folder.
 export function focusedContext(f = focused()) {
   if (!f?.cwd) return null;
@@ -61,8 +49,6 @@ export function spaceAt(path, worktrees = []) {
     return !worktrees.some((c) => c.path !== path && c.path.length > path.length && inside(at, c.path));
   });
 }
-
-// ---- state
 
 // localStorage (survives restarts and mod reloads), as JSON; `fallback` when
 // missing or unreadable. Keys carry their own version (pr-inbox.cache.v2).
@@ -86,8 +72,6 @@ export function paused(view) {
 }
 export const resumeDue = (view) => view.paused && window()?.visible;
 
-// ---- links
-
 // Open a URL in the default browser, on this computer even for a remote space.
 export function openUrl(url) {
   if (!url) return;
@@ -96,16 +80,12 @@ export function openUrl(url) {
   exec(cmd, args).catch(() => {});
 }
 
-// ---- time
-
 // "5m", "3h", "12d", "2mo" since a time (epoch ms or ISO); without months "75d".
 export function ago(at, months = true) {
   const d = (Date.now() - (typeof at === "number" ? at : Date.parse(at))) / 1000;
   return d < 3600 ? `${Math.max(1, Math.round(d / 60))}m` : d < 86400 ? `${Math.round(d / 3600)}h`
     : !months || d < 86400 * 60 ? `${Math.round(d / 86400)}d` : `${Math.round(d / 86400 / 30)}mo`;
 }
-
-// ---- panel
 
 // A side panel's frame. bare: embedded in a layout's sheet (Herdr 0.1.19+), no
 // frame of its own.
