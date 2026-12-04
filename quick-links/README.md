@@ -1,7 +1,8 @@
 # quick-links
 
 The focused terminal's GitHub, PR, CI and Linear links, as buttons on the right
-of Herdr's top bar, plus a button that opens the folder in your editor.
+of Herdr's top bar, plus a button that opens the folder in your editor. As a
+pane header mod it puts each pane's own links in its header instead.
 
 ![quick-links in the top bar: PRs with a count, the repo, the branch's PR with a red CI dot and its tooltip, a PR in another repo, the Linear issue, Worktree and Zed](screenshot.png)
 
@@ -21,7 +22,25 @@ of Herdr's top bar, plus a button that opens the folder in your editor.
 
 CI dot: green passing, yellow running, red failing. The tooltip lists the failing
 checks. Lookups are cached on disk, so the buttons show at once after a restart,
-and paused while the Herdr window is minimized, hidden or covered.
+and paused while the Herdr window is minimized, hidden or covered. When an agent
+in the folder finishes a turn, the PR, CI and Linear status are looked up again
+(it may have just pushed or opened a PR).
+
+## In pane headers
+
+Set it as the layout's pane header mod and every pane gets Herdr's header
+(program, folder · branch, agent status, split/zoom/close on hover) plus chips
+for that pane's branch: repo, PR with CI dot, Merged · clean up, Linear issue,
+editor. Two panes on different worktrees show different PRs. Narrow panes drop
+the repo and editor chips first, then Linear.
+
+```json
+"header": { "content": { "mod": "quick-links" }, "program_background": true, "height": 32 }
+```
+
+With a layout option `links` (`custom-herdr` has it as Settings › Look ›
+Branch links), `headers` keeps only **PRs** and **Worktree** in the top bar and
+`topbar` leaves the pane headers plain.
 
 ## Command palette
 
@@ -43,6 +62,9 @@ this folder. Then put it in the top bar row, after the tabs (it sizes itself):
 { "id": "quick-links", "type": "block", "size": { "px": 0 }, "window_drag": true,
   "content": { "mod": "quick-links", "props": { "block": "quick-links" } } }
 ```
+
+Beside Herdr 0.1.19's sheet tabs, add `"sheet": true` to the props: no line
+under it, and buttons sized and aligned like the tabs' Files and Changes.
 
 The `custom-herdr` layout already has it.
 

@@ -63,7 +63,7 @@ works as in Herdr's panel.
 
 - The tree follows the focused terminal's folder (its pane's folder, else the
   space's). It reads folders lazily, 500 entries per folder and 5,000 in all.
-  Refreshing is Herdr 0.1.18's: a folder watch plus a 10s poll, one `git
+  Refreshing is Herdr 0.1.20's: a folder watch plus a 10s poll, one `git
   status` shared with Changes (`globalThis[Symbol.for("herdr.repoStatus.v2")]`),
   longer waits after slow scans, and none while the window isn't focused.
 - Terminal clicks: `link.js` exports `handleLink({ link })`, and `mod.json` has
@@ -156,7 +156,7 @@ works as in Herdr's panel.
   copy. Clone with `mod.clone`, which rewrites the copy's own `mods/<name>/`
   asset paths, then point the layout's block at the copy. A copy won't get
   Herdr's later fixes to `files`: re-copy it after a Herdr update and apply
-  these additions again (last done on 0.1.18).
+  these additions again (last done on 0.1.20).
 - `markdown` starts as `undefined`, not `null`; test with `!= null` or the
   button shows before any file is open.
 - `editor.js` is a copy shared with quick-links, issue-worktree and

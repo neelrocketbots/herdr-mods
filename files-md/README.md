@@ -37,7 +37,7 @@ lines wrap, and the shown file opens in your editor with one click.
   On macOS the two buttons show the apps' own icons (your default browser's and
   your editor's), trimmed to the logo, with "Open in Chrome" / "Open in Zed" on hover; elsewhere, or
   until the icon is ready, a plain globe and `</>`.
-- Everything else is Herdr's Files panel as shipped (0.1.18): the tree of the
+- Everything else is Herdr's Files panel as shipped (0.1.20), including `bare` for sheet layouts: the tree of the
   focused terminal's folder, syntax-highlighted previews in your terminal font
   size, and one git scan shared with Changes that pauses while Herdr isn't
   focused.

@@ -5,6 +5,8 @@ in. It shows the GitHub repo, the branch's pull request with a CI dot, the
 branch's Linear issue, and buttons that open the folder in your editor, start a
 worktree, and open the PR inbox. Everything comes from the focused terminal's
 folder, git remote and branch, and changes as you move between terminals.
+Used as a layout's pane header mod, it draws each pane's header with that
+pane's links as chips.
 
 ![Quick links](preview.png)
 
@@ -38,6 +40,16 @@ folder, git remote and branch, and changes as you move between terminals.
   6. **Editor**, last: a code icon and the editor's name, e.g. "Zed".
 - Tooltips: the PR's state and title plus the CI result and the names of the
   failing checks; "owner/repo" on the repo; "Open <folder> in <editor>".
+- With `props.sheet` (beside Herdr 0.1.19's `sheet-tabs`): no bottom line, the
+  buttons 28px tall, 9px padding, 7px corners, 12.5px text, in a 35px strip at
+  the bottom of the block, level with the tabs' Files and Changes.
+- As a pane header (props has `pane`): a copy of Herdr's `sheet-pane` header
+  (32px; program icon, name, zoom chip, `folder · branch` in `dim`, agent
+  status, split/zoom/close on hover, text that reads on a program's own
+  background), with the links before the hover buttons as 22px chips: 11.5px
+  text, 13px icons, 6px corners, `hover` on hover. Repo and editor are
+  icon-only. Under 620px wide the repo and editor chips go, under 460px the
+  Linear one too, under 340px all of them.
 
 ## How it behaves
 
@@ -99,12 +111,25 @@ folder, git remote and branch, and changes as you move between terminals.
   change as `shared("herdr-mods.editor")`. Invalid JSON gives one error toast
   until it's fixed.
 - The block resizes itself to its content plus 10px (`layout.resize`).
+- Pane headers: one instance per pane, each looking up its own pane's folder
+  and branch (`panes()`, the machine from the space holding its tab). Caches,
+  settings and in-flight lookups live at module scope, shared by every
+  instance, so a branch is looked up once. Settings are read by whichever
+  instance's timer comes first (one read per 5s); only the top-bar instance
+  takes `nextCommand()`.
+- Layout option `links`: in a pane header, chips show unless it's `topbar` (a
+  header with `topbar` does no lookups); in the top bar, the links after the
+  divider show unless it's `headers`. Without the option, both show.
+- Agent turns: each tick takes the latest `since` of agents whose pane is in
+  the folder and isn't working. When it moves on, lookups made before it count
+  as stale and run again at once.
 
 ## Built from
 
 - A layout block with `{ "mod": "quick-links" }`. `props.block` names the block
-  to resize; the default is `quick-links`.
-- herdr: `focused`, `panes`, `spaces`, `exec`, `run` (`layout.resize`,
+  to resize; the default is `quick-links`. `props.sheet` for the sheet tab row.
+  Or a pane frame's `header.content` `{ "mod": "quick-links" }`.
+- herdr: `focused`, `panes`, `spaces`, `agents`, `layoutOptions`, `home`, `exec`, `run` (`layout.resize`,
   `layout.select`, `layout.show`, `layout.hide`, `mod.open`), `openOverlay`,
   `layout`, `shared`, `setShared`, `readTextFile`, `appHome`, `notify`,
   `theme`, `window`, `checking`, `props`.
@@ -132,12 +157,19 @@ folder, git remote and branch, and changes as you move between terminals.
   a slow lookup for a terminal you've left doesn't overwrite the current one.
 - `gh pr view <branch>` exits non-zero when there's no PR. Treat that as "no
   PR", not as an error.
+- A pane header must never call `layout.resize`: only the top-bar instance
+  fits its block.
+- Re-copy the header part from Herdr's `sheet-pane` after a Herdr update that
+  changes it.
 
 ## Done when
 
 - In a repo on a branch with an open PR, the bar shows the repo, `#<n>` in
   green with a CI dot, and the Linear ID when the owner is mapped.
 - Clicking the PR while its CI fails opens the failing Actions run.
+- As the pane header mod, two panes on different branches show their own PR
+  and Linear chips, and an agent opening a PR makes it show within seconds of
+  its turn ending.
 - On a branch with no PR here, an open PR in another repo whose body says
   `WEB-140` shows as `<repo>#<n>`.
 - On a worktree whose PR is merged, "Merged · clean up" opens the worktrees

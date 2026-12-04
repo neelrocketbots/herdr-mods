@@ -1,0 +1,245 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>
+  /* custom-herdr on Herdr 0.1.19's sheet look (Settings › Look variants). ?v=a|b|c picks one;
+     c, the defaults, is the README screenshot. ?tag=0 hides the variant label. Made-up data. */
+  :root { --chrome: #141518; --sheet: #1c1d22; --sel: #26282e; --blocked: #e0a85a; }
+  .window { background: var(--chrome); position: relative; }
+  .ico2 { width: 14px; height: 14px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  /* sidebar (sheet-side) */
+  .sb { width: 248px; flex: none; padding: 10px 8px 0; gap: 0; background: var(--chrome); }
+  .sb .lights { padding: 6px 8px 12px; }
+  .search { height: 32px; margin: 0 0 4px; padding: 0 10px; gap: 8px; border-radius: 8px; background: var(--hover); color: var(--dim); font-size: 12.5px; }
+  .search kbd { margin-left: auto; font: 11px -apple-system, sans-serif; color: var(--dim); }
+  .hd { height: 30px; padding: 0 8px; font-size: 11.5px; font-weight: 500; color: var(--dim); gap: 6px; }
+  .hd .plus { margin-left: auto; }
+  .sp { height: 34px; padding: 0 8px; gap: 10px; border-radius: 8px; color: var(--muted); font-size: 13px; }
+  .sp.on { background: var(--sel); color: var(--fg); }
+  .sp .mk { width: 18px; height: 18px; border-radius: 5px; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; color: #fff; flex: none; }
+  .sp .dotmk { width: 9px; height: 9px; border-radius: 3px; flex: none; margin: 0 4px; }
+  .sp.wt { height: 30px; padding-left: 36px; font-size: 12.5px; }
+  .sp .br { margin-left: auto; font-size: 11px; color: var(--dim); }
+  .ag { height: 32px; padding: 0 8px; gap: 9px; white-space: nowrap; min-width: 0; border-radius: 8px; font-size: 12.5px; color: var(--muted); }
+  .ag.on { background: var(--sel); color: var(--fg); }
+  .ag .ago { flex: none; margin-left: auto; font-size: 11px; color: var(--dim); }
+  .needs { color: var(--blocked); }
+  .compact .sp { height: 26px; font-size: 12px; } .compact .sp.wt { height: 25px; }
+  .compact .ag { height: 26px; font-size: 12px; } .compact .hd { height: 24px; }
+  .foot { height: 44px; border-top: 1px solid var(--border); padding: 0 8px; gap: 8px; color: var(--muted); font-size: 12.5px; flex: none; }
+  .usage { padding: 6px 8px 8px; gap: 6px; border-top: 1px solid var(--border); flex: none; }
+  .acct { gap: 4px; font-size: 12px; }
+  .gs { gap: 10px; font-size: 11px; }
+  .g { gap: 5px; flex: 1; min-width: 0; } .g > span { flex: none; }
+  .tr { flex: 1 !important; min-width: 12px; height: 3px; border-radius: 2px; background: var(--input); overflow: hidden; display: inline-flex; }
+  .tr span { height: 100%; border-radius: 2px; }
+  .pl { width: 16px; height: 16px; border-radius: 4px; background: #d97706; flex: none; display: grid; place-items: center; font-size: 9px; font-weight: 700; color: #fff; }
+  /* work column (sheet-tabs + sheet) */
+  .work { flex: 1; min-width: 0; padding: 0 8px 8px 0; }
+  .tabrow { height: 42px; flex: none; align-items: flex-end; gap: 2px; padding-left: 4px; }
+  .stab { height: 34px; padding: 0 13px; gap: 7px; border-radius: 9px 9px 0 0; color: var(--muted); font-size: 12.5px; }
+  .stab.on { background: var(--sheet); color: var(--fg); font-weight: 500; }
+  .tright { height: 34px; gap: 2px; margin-left: auto; }
+  .pb { height: 28px; padding: 0 9px; gap: 6px; border-radius: 7px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  .pb.on { background: var(--sel); color: var(--fg); }
+  .pb .n { font-size: 10.5px; color: var(--dim); background: var(--raised); border-radius: 8px; padding: 0 5px; line-height: 15px; }
+  .vsep { width: 1px; height: 16px; background: var(--border); margin: 0 6px; }
+  .sheet { flex: 1; min-height: 0; background: var(--sheet); border-radius: 0 10px 10px 10px; display: flex; overflow: hidden; }
+  .panes { flex: 1; min-width: 0; display: flex; gap: 1px; background: var(--border); }
+  .panes.v { flex-direction: column; }
+  .pane2 { flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--sheet); display: flex; flex-direction: column; position: relative; }
+  .pane2.dimmed::after { content: ""; position: absolute; inset: 0; background: rgba(10,10,12,.28); pointer-events: none; }
+  .gaps .panes { background: var(--chrome); gap: 8px; }
+  .gaps .sheet { background: var(--chrome); border-radius: 0; gap: 8px; }
+  .gaps .pane2 { border: 1px solid var(--border); border-radius: 11px; overflow: hidden; }
+  .gaps .pane2.focus { border-color: #3d4a63; }
+  .gaps .panel { border: 1px solid var(--border); border-radius: 11px; }
+  .ph { height: 32px; flex: none; padding: 0 8px 0 12px; gap: 6px; font-size: 12.5px; white-space: nowrap; min-width: 0; }
+  .ph .acts { flex: none; }
+  .ph .nm { font-weight: 500; flex: none; }
+  .ph .loc { color: var(--dim); flex: 1; min-width: 0; }
+  .ph .acts { gap: 2px; color: var(--dim); }
+  .ph .acts span { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; }
+  .chip2 { height: 22px; padding: 0 7px; gap: 5px; border-radius: 6px; font-size: 11.5px; color: var(--muted); background: rgba(255,255,255,.04); white-space: nowrap; flex: none; }
+  .chip2 .ico { width: 12px; height: 12px; }
+  .term2 { flex: 1; padding: 6px 14px; font: 12px/1.55 var(--mono); color: #c9cbd0; white-space: pre; overflow: hidden; }
+  .term2 .p { color: var(--green); } .term2 .b { color: var(--accent); } .term2 .y { color: var(--yellow); } .term2 .o { color: var(--orange); }
+  /* side panel */
+  .panel { width: var(--pw, 400px); flex: none; background: var(--sheet); border-left: 1px solid var(--border); display: flex; flex-direction: column; }
+  .gaps .panel { border-left: 1px solid var(--border); }
+  .panel .hdr { height: 32px; padding: 0 14px; gap: 8px; font-size: 12.5px; flex: none; }
+  .wtr { padding: 7px 10px; gap: 3px; border-radius: 8px; }
+  .wtr.cur { background: var(--sel); }
+  .chip { font-size: 11px; display: inline-flex; align-items: center; gap: 4px; }
+  .sub { font-size: 11.5px; gap: 8px; }
+  .act { font-size: 11px; color: var(--muted); }
+  .agst { font-size: 11px; gap: 5px; }
+  .pr { padding: 7px 10px; gap: 3px; border-radius: 8px; } .pr.hl { background: var(--sel); }
+  .pr .meta { font-size: 11px; color: var(--dim); gap: 8px; }
+  .tabs2 { gap: 4px; padding: 0 10px 6px; font-size: 12px; }
+  .tabs2 .t { padding: 4px 9px; border-radius: 6px; gap: 6px; color: var(--muted); } .tabs2 .t.on { background: var(--sel); color: var(--fg); }
+  .fold { font-size: 11.5px; color: var(--dim); padding: 6px 10px; }
+  .spin { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid #3a3d44; border-top-color: var(--orange); border-right-color: var(--orange); flex: none; }
+  .tag { position: absolute; right: 14px; bottom: 12px; font: 600 11px -apple-system, sans-serif; letter-spacing: .06em; color: #fff; background: #4a5bd4; padding: 4px 8px; border-radius: 6px; }
+</style></head>
+<body>
+<div id="app"></div>
+<script>
+const v = new URLSearchParams(location.search).get("v") || "a";
+const I = {
+  search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  split: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M12 5v14"/>',
+  splitd: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 12h16"/>',
+  zoom: '<path d="M14 4h6v6M10 20H4v-6M20 4l-6 6M4 20l6-6"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+  monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  side: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  shell: '<path d="m5 8 4 4-4 4M12 16h6"/>',
+};
+const ic = (n, s = "") => `<svg class="ico2" viewBox="0 0 24 24" style="${s}">${I[n]}</svg>`;
+const MARKS = { W: "#1f8f84", A: "#d26a3c", D: "#4a74d6", U: "#7c5cd6" };
+const dots = { W: "#7fb3b0", A: "#d8b46a", D: "#8fa8d8", U: "#ad97d8" };
+
+function sidebar({ compact, letters, usage }) {
+  const mk = (l) => letters ? `<span class="mk" style="background:${MARKS[l]}">${l}</span>` : `<span class="dotmk" style="background:${dots[l]}"></span>`;
+  const gauge = (k, pct, left, c) => `<span class="g row"><span class="dim">${k}</span><span class="tr"><span style="width:${pct}%;background:var(--${c})"></span></span><span style="color:var(--${c})">${pct}%</span><span class="dim">${left}</span></span>`;
+  const usageFull = `<div class="usage col">
+      <div class="hd" style="height:22px;padding:0">Usage</div>
+      <div class="acct col"><div class="row" style="gap:8px"><span class="pl">C</span>Claude Max</div><div class="gs row">${gauge("5h", 63, "3h", "yellow")}${gauge("7d", 41, "3d", "green")}</div></div>
+      <div class="acct col"><div class="row" style="gap:8px"><span class="pl" style="background:#fff;color:#111">›</span>Codex</div><div class="gs row">${gauge("5h", 21, "4h", "green")}${gauge("7d", 8, "6d", "green")}</div></div>
+    </div>`;
+  const usageSlim = `<div class="usage col" style="gap:4px;padding:6px 8px">
+      <div class="gs row"><span class="pl" style="width:14px;height:14px;font-size:8px">C</span>${gauge("5h", 63, "3h", "yellow")}${gauge("7d", 41, "", "green")}</div>
+      <div class="gs row"><span class="pl" style="width:14px;height:14px;font-size:8px;background:#fff;color:#111">›</span>${gauge("5h", 21, "4h", "green")}${gauge("7d", 8, "", "green")}</div>
+    </div>`;
+  return `<div class="sb col ${compact ? "compact" : ""}">
+    <div class="lights row"><i></i><i></i><i></i></div>
+    <div class="search row">${ic("search")}Search or run<kbd>⌘⇧P</kbd></div>
+    <div class="hd row">Spaces<span class="plus">${ic("plus")}</span></div>
+    <div class="sp row">${mk("W")}web-app<span class="br">master</span></div>
+    <div class="sp row wt on"><i data-i="worktree" style="color:var(--dim)"></i>WEB-128</div>
+    <div class="sp row wt"><i data-i="worktree" style="color:var(--dim)"></i>WEB-131</div>
+    <div class="sp row wt"><i data-i="worktree" style="color:var(--dim)"></i>WEB-112<span class="br">hotfix/WEB-112</span></div>
+    <div class="sp row">${mk("A")}api</div>
+    <div class="sp row">${mk("D")}docs</div>
+    <div class="sp row">${mk("U")}ui</div>
+    <div class="hd row" style="margin-top:10px;border-top:1px solid var(--border);padding-top:4px;height:${compact ? 28 : 34}px">Agents<span class="dim">3</span><span class="needs">1 needs you</span></div>
+    <div class="ag row on"><i data-i="claude" style="color:var(--orange)"></i>WEB-128<span class="dim trunc">· invoice export</span><span class="ago"><span class="spin" style="display:inline-block;vertical-align:-1px"></span></span></div>
+    <div class="ag row"><i data-i="claude" style="color:var(--orange)"></i>WEB-131<span class="dim trunc">· chart tooltips</span><span class="ago needs">Needs you</span></div>
+    <div class="ag row"><i data-i="claude" style="color:var(--orange)"></i>api<span class="dim trunc">· rate limits</span><span class="ago">31m</span></div>
+    <div class="grow"></div>
+    ${usage === "full" ? usageFull : usageSlim}
+    <div class="foot row">${ic("monitor")}This computer${ic("chev", "width:12px;height:12px")}<span class="grow"></span>${ic("gear")}</div>
+  </div>`;
+}
+
+function tabrow({ links }) {
+  const ql = links ? `<span class="vsep"></span>
+      <div class="pb row"><i data-i="github"></i>web-app</div>
+      <div class="pb row"><i data-i="pr" style="color:var(--green)"></i>#482<span class="dot green" style="width:6px;height:6px"></span></div>
+      <div class="pb row"><i data-i="linear" style="color:#0f9d58"></i>WEB-128 · In Review</div>
+      <div class="pb row" style="padding:0 7px"><i data-i="editor"></i></div>` : "";
+  return `<div class="tabrow row">
+    <div class="stab row on"><i data-i="claude" style="color:var(--orange)"></i>invoice export<span class="spin"></span>${ic("close", "width:11px;height:11px;color:var(--dim)")}</div>
+    <div class="stab row">${ic("shell")}zsh</div>
+    <div class="stab row" style="padding:0 8px">${ic("plus")}</div>
+    <div class="tright row">
+      <div class="pb row"><i data-i="file"></i>Files</div>
+      <div class="pb row"><i data-i="changes"></i>Changes</div>
+      <div class="pb row ${v === "a" ? "on" : ""}"><i data-i="pr"></i>PRs<span class="n">3</span></div>
+      <div class="pb row ${v === "b" ? "on" : ""}"><i data-i="worktree"></i>Worktrees<span class="n">4</span></div>
+      ${ql}
+    </div>
+  </div>`;
+}
+
+function header({ icon, name, loc, chips, focus }) {
+  const c = !chips ? "" : chips.map(ch => ch).join("");
+  return `<div class="ph row">${icon}<span class="nm" style="color:${focus ? "var(--fg)" : "var(--muted)"}">${name}</span><span class="loc trunc">${loc}</span>${c}
+    <span class="acts row"><span>${ic("split")}</span><span>${ic("splitd")}</span><span>${ic("zoom")}</span><span>${ic("close")}</span></span></div>`;
+}
+const chipPR = (n, c, s) => `<span class="chip2 row"><i data-i="pr" style="color:var(--${c})"></i>#${n}${s ? ` <span class="dot ${s}" style="width:6px;height:6px"></span>` : ""}</span>`;
+const chipLin = (id, st, col) => `<span class="chip2 row"><i data-i="linear" style="color:${col}"></i>${id} · ${st}</span>`;
+const chipEd = `<span class="chip2 row" style="padding:0 5px"><i data-i="editor"></i></span>`;
+const claude = `<i data-i="claude" style="color:var(--orange)"></i>`;
+
+const termClaude = `<span class="p">❯</span> Add CSV export to the invoices table (WEB-128)
+
+<span class="b">●</span> Reading src/billing/InvoicesTable.vue and the export helpers.
+
+<span class="b">●</span> Added an <span class="y">Export CSV</span> button that streams the current
+  filter's rows through <span class="y">useCsvExport()</span>, with a test for
+  quoted commas and the empty state.
+
+  <span class="p">✓</span> 46 tests passed · lint clean
+
+<span class="b">●</span> Pushed WEB-128 and opened <span class="b">#482</span> as a draft.
+
+<span class="o">✻ Watching CI…</span>`;
+const termClaude2 = `<span class="p">❯</span> Tooltips clip at the chart's right edge (WEB-131)
+
+<span class="b">●</span> Flip the tooltip when it would overflow the plot area.
+  Two options for the arrow:
+
+  <span class="y">1.</span> keep it centred on the point
+  <span class="y">2.</span> pin it to the tooltip's edge
+
+<span class="o">? Which one should I use?</span>`;
+const termZsh = `<span class="p">➜</span> pnpm dev
+  <span class="b">VITE</span> ready in 412 ms
+  ➜  Local:   <span class="b">http://localhost:5173/</span>`;
+
+const prPanel = `<div class="panel">
+  <div class="hdr row"><b style="font-weight:500">Pull requests</b><span class="grow"></span><span class="dim" style="font-size:11px">updated 1m ago</span></div>
+  <div class="tabs2 row"><div class="t row on">Needs your review<span class="dim">3</span></div><div class="t row">Yours<span class="dim">4</span></div></div>
+  <div class="col" style="padding:0 6px;gap:2px">
+    <div class="pr col hl"><div class="row" style="gap:8px"><span class="grow trunc">Fix timezone drift in monthly reports</span><span class="dot green"></span></div><div class="meta row"><span>web-app#477</span><span>sam-k</span><span style="color:var(--green)">approved</span><span class="grow"></span><span>2h</span></div></div>
+    <div class="pr col"><div class="row" style="gap:8px"><span class="grow trunc">Cache exchange rates per request</span><span class="dot yellow"></span></div><div class="meta row"><span>api#1203</span><span>lee</span><span class="grow"></span><span>5h</span></div></div>
+    <div class="pr col"><div class="row" style="gap:8px"><span class="grow trunc">Dropdown keyboard navigation</span><span class="dot red"></span></div><div class="meta row"><span>ui#91</span><span>mara</span><span style="color:var(--red)">conflicts</span><span class="grow"></span><span>1d</span></div></div>
+    <div class="fold">▸ Bots (5)</div><div class="fold">▸ No activity for 30+ days (2)</div>
+  </div></div>`;
+
+const wtRow = (name, pr, lin, agent, cur) => `<div class="wtr col ${cur ? "cur" : ""}">
+    <div class="row" style="gap:7px"><span class="grow trunc">${name}</span>${pr}${lin}</div>
+    <div class="sub row">${agent}<span class="grow"></span><span class="act"><i data-i="editor" style="width:13px;height:13px"></i></span><span class="act">rename</span><span class="act">remove</span></div></div>`;
+const wtPanel = `<div class="panel">
+  <div class="hdr row"><b style="font-weight:500">Worktrees</b><span class="dim" style="font-size:11px">web-app</span><span class="grow"></span><span class="dim" style="font-size:11px">${ic("plus")}</span></div>
+  <div class="col" style="padding:2px 6px;gap:2px">
+    ${wtRow("WEB-128", `<span class="chip" style="color:var(--green)">#482 <span class="dot yellow" style="width:6px;height:6px"></span></span>`, `<span class="chip muted"><i data-i="linear" style="width:12px;height:12px;color:#0f9d58"></i>In Review</span>`,
+      `<span class="agst row" style="color:var(--orange)"><span class="spin"></span>Claude working · 6m</span>`, true)}
+    ${wtRow("WEB-131", `<span class="chip dim">#479 draft</span>`, `<span class="chip muted"><i data-i="linear" style="width:12px;height:12px;color:#f2c94c"></i>In Progress</span>`,
+      `<span class="agst row needs"><span class="dot" style="background:var(--blocked);width:6px;height:6px"></span>Claude needs you · 2m</span>`)}
+    ${wtRow("WEB-112", `<span class="chip" style="color:var(--purple)">#465 merged</span>`, `<span class="chip muted"><i data-i="linear" style="width:12px;height:12px;color:#5e6ad2"></i>Done</span>`,
+      `<span class="agst row dim"><span class="dot" style="background:var(--green);width:6px;height:6px"></span>Claude done · 1h</span>`)}
+    ${wtRow("spike-cache", `<span class="chip" style="color:var(--orange)">locked</span>`, "", `<span class="agst row dim">no agent</span>`)}
+  </div></div>`;
+
+const variants = {
+  a: { title: "A · Top bar", sb: { compact: false, letters: true, usage: "full" }, links: true, gaps: false,
+    panes: `<div class="panes"><div class="pane2 focus">${header({ icon: claude, name: "Claude Code", loc: "~/code/web-app/.worktrees/WEB-128 · WEB-128", focus: true })}<div class="term2">${termClaude}</div></div></div>`,
+    panel: prPanel },
+  b: { title: "B · Pane headers", sb: { compact: false, letters: true, usage: "full" }, links: false, gaps: false,
+    panes: `<div class="panes">
+      <div class="pane2 focus">${header({ icon: claude, name: "Claude Code", loc: "web-app/.worktrees/WEB-128", focus: true, chips: [chipPR(482, "green", "yellow"), chipLin("WEB-128", "In Review", "#0f9d58"), chipEd] })}<div class="term2">${termClaude}</div></div>
+      <div class="pane2 dimmed">${header({ icon: claude, name: "Claude Code", loc: "web-app/.worktrees/WEB-131", chips: [chipPR(479, "dim"), chipLin("WEB-131", "In Progress", "#f2c94c"), chipEd] })}<div class="term2">${termClaude2}</div></div>
+    </div>`,
+    panel: wtPanel, pw: 340 },
+  c: { title: "C · Gaps + slim", sb: { compact: false, letters: false, usage: "slim" }, links: false, gaps: true,
+    panes: `<div class="panes v">
+      <div class="pane2 focus">${header({ icon: claude, name: "Claude Code", loc: "web-app/.worktrees/WEB-128", focus: true, chips: [chipPR(482, "green", "yellow"), chipLin("WEB-128", "In Review", "#0f9d58"), chipEd] })}<div class="term2">${termClaude}</div></div>
+      <div class="pane2 dimmed" style="flex:none;height:170px">${header({ icon: ic("shell"), name: "zsh", loc: "web-app/.worktrees/WEB-128 · WEB-128" })}<div class="term2">${termZsh}</div></div>
+    </div>`,
+    panel: "" },
+};
+const V = variants[v];
+document.getElementById("app").innerHTML = `<div class="window ${V.gaps ? "gaps" : ""}">
+  ${sidebar(V.sb)}
+  <div class="work col">${tabrow({ links: V.links })}
+    <div class="sheet" style="--pw:${V.pw || 400}px">${V.panes}${V.panel}</div>
+  </div>
+  ${new URLSearchParams(location.search).get("tag") === "0" ? "" : `<div class="tag">${V.title}</div>`}
+</div>`;
+</script>
+<script src="icons.js"></script>
+</body></html>

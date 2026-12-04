@@ -4,10 +4,11 @@
 
 Mods and a layout for the [Herdr](https://herdr.dev) desktop app, built around
 one git worktree per Linear issue: GitHub, PR, CI and Linear links for the
-focused terminal, a worktrees panel, a PR inbox, markdown previews, compact
-spaces and agents lists, and "open in your editor" everywhere.
+focused terminal and in every pane's header, a worktrees panel with each
+worktree's agent status, a PR inbox, markdown previews, rate-limit gauges, and
+"open in your editor" everywhere.
 
-![The custom-herdr layout: quick links in the top bar, the PR inbox open on the right](custom-herdr/screenshot.png)
+![The custom-herdr layout: each pane's header shows its worktree's PR and Linear issue, the Worktrees panel open on the right](custom-herdr/screenshot.png)
 
 These are **desktop app mods** (`~/.config/herdr-app`), not herdr TUI plugins.
 All images are mockups with made-up data.
@@ -20,15 +21,15 @@ and a screenshot. Take one or all.
 
 | Unit | What it is |
 | --- | --- |
-| [`quick-links`](quick-links) | Top bar: GitHub repo, the branch's PR with a CI dot, open PRs in other repos that name the branch's Linear issue, the Linear issue, your editor. Adds **PRs**, **Worktree** and **Merged · clean up** when `pr-inbox` / `issue-worktree` are installed |
+| [`quick-links`](quick-links) | Top bar, or each pane's header: GitHub repo, the branch's PR with a CI dot, open PRs in other repos that name the branch's Linear issue, the Linear issue, your editor. Adds **PRs**, **Worktree** and **Merged · clean up** when `pr-inbox` / `issue-worktree` are installed |
 | [`issue-worktree`](issue-worktree) | Side panel, or dialog (⌘⌥N): make `<repo>/.worktrees/<name>` on branch `<name>` from a fresh `origin/master`; list worktrees with PR and CI; rename, remove, open in your editor |
 | [`pr-inbox`](pr-inbox) | PRs waiting on your review and your own, across repos. A side panel in `custom-herdr`, a dialog (⌘⌥P) anywhere else |
 | [`files-md`](files-md) | Herdr's Files panel, plus rendered markdown (images included), Ctrl/Cmd-clicked terminal file paths opening in it at their line, wrap, and open in your editor |
 | [`changes-editor`](changes-editor) | Herdr's Changes panel, plus open in your editor |
 | [`usage-limits`](usage-limits) | Sidebar: Claude (each account) and Codex rate limits as status-line style gauges with reset times |
-| [`spaces-compact`](spaces-compact) | Herdr's Spaces list with smaller rows and text, so more spaces fit |
-| [`agents-compact`](agents-compact) | Herdr's Agents list with smaller rows and text, so more agents fit |
-| [`custom-herdr`](custom-herdr) | Layout: Herdr's main layout with all of the above wired in (bundles its own copies of the mods) |
+| [`spaces-compact`](spaces-compact) | Herdr's older Spaces list (before 0.1.19's sheet look) with smaller rows and text, so more spaces fit |
+| [`agents-compact`](agents-compact) | Herdr's older Agents list (before 0.1.19's sheet look) with smaller rows and text, so more agents fit |
+| [`custom-herdr`](custom-herdr) | Layout: Herdr's main layout (0.1.19+ sheet look) with all of the above wired in except the two older lists, plus Settings › Look options (bundles its own copies of the mods) |
 
 <p>
   <img src="issue-worktree/screenshot.png" alt="The Worktrees panel: a name field, then the existing worktrees with their PRs, CI and Linear status, one confirming Remove" width="49%">

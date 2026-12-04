@@ -64,6 +64,9 @@ shown as a small gauge with its reset time, like a Claude Code status line.
 - Rows are kept in localStorage (`usage-limits.v2`) and shown at start.
 - The block resizes to its content height (`layout.resize` on `props.block`,
   default `usage`).
+- Layout option `usage` = `slim` (read with `layoutOptions()` in render): no
+  "Usage" heading or chevron, and the collapsed one-line rows with each limit's
+  label and % kept (no reset time). The block refits to the new height.
 
 ## Built from
 

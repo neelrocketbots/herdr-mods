@@ -5,6 +5,8 @@
 // tooltip has the full names and reset times. The chevron by "Usage" collapses
 // it to just the bars, a line per account (remembered). The layout block holding this mod (props.block, default "usage")
 // resizes to fit. Standalone: it needs nothing from your status line.
+// A layout option `usage` set to "slim" (custom-herdr, Settings > Look) drops the
+// heading and draws one line per account: label, bar and % for each limit.
 //
 //   Claude  every ~/.claude* folder that has a Claude Code login in the macOS
 //           Keychain ("Claude Code-credentials", plus "-<sha256(folder)[:8]>"
@@ -21,7 +23,7 @@
 // Last answers are kept in localStorage, so rows show at once after a restart.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { exec, home, theme, run, props, checking, knownAgents, window } from "herdr";
+import { exec, home, theme, run, props, checking, knownAgents, window, layoutOptions } from "herdr";
 
 const CODEX_DIR = ".codex/sessions"; // under home
 const POLL_MS = 5 * 60_000;
@@ -254,19 +256,20 @@ export default class UsageLimits extends View {
       .map((s, i, all) => (s.tag && all.some((o) => o !== s && o.name === s.name) ? { ...s, name: `${s.name} · ${s.tag}` } : s));
     // `5h ━── 8% 4h`: label, a bar sharing the row's width, the %, the
     // countdown. Collapsed: the bar alone.
+    const slim = layoutOptions().usage === "slim";
     const gauge = (l, id) => h_flex().flex_1().min_w(0).gap(4).items_center().text_size(11)
-      .when(!this.collapsed, (el) => el.child(div().flex_none().text_color(t.dim).child(l.short)))
+      .when(!this.collapsed || slim, (el) => el.child(div().flex_none().text_color(t.dim).child(l.short)))
       .child(div().id(id).flex_1().min_w(12).h(3).rounded(2).bg(t.input)
         .child(div().h_full().rounded(2).w(`${Math.max(0, Math.min(100, l.pct))}%`).bg(t[pctColor(l.pct)])))
-      .when(!this.collapsed, (el) => el.child(div().flex_none().text_color(t[pctColor(l.pct)]).child(`${Math.round(l.pct)}%`)))
-      .when(!this.collapsed && Boolean(l.resets) && !l.sameReset, (el) => el.child(div().flex_none().text_color(t.dim).child(short(l.resets))));
+      .when(!this.collapsed || slim, (el) => el.child(div().flex_none().text_color(t[pctColor(l.pct)]).child(`${Math.round(l.pct)}%`)))
+      .when(!this.collapsed && !slim && Boolean(l.resets) && !l.sameReset, (el) => el.child(div().flex_none().text_color(t.dim).child(short(l.resets))));
     const row = (s) => {
       const limits = s.limits.map(live);
       const id = s.key.replace(/[^A-Za-z0-9]/g, "-");
       const tip = [`${s.name} (${s.tip}), as of ${ago(s.at)}`,
         ...limits.map((l) => `${l.label}: ${Math.round(l.pct)}%${l.resets ? `, resets in ${until(l.resets)}` : ""}`)].join("\n");
       const bars = h_flex().w_full().gap(10).children(limits.map((l, i) => gauge(l, `usage-${id}-${i}`)));
-      if (this.collapsed) {
+      if (this.collapsed || slim) {
         return h_flex().id(`usage-${id}`).flex_none().h(20).px(8).gap(8).items_center().rounded(7).hover((st) => st.bg(t.hover)).tooltip(tip)
           .child(glyph(s)).child(div().flex_1().min_w(0).child(bars));
       }
@@ -279,12 +282,13 @@ export default class UsageLimits extends View {
     return v_flex().id("usage-limits").w_full().bg(t.chrome).text_color(t.foreground)
       .child(v_flex().id("usage-content").w_full().px(10).pt(6).pb(6).gap(2).border_t(1).border_color(t.border)
         .on_size_change((size) => this.fit(size.height))
-        .child(h_flex().id("usage-toggle").px(8).pt(2).pb(4).gap(4).items_center().cursor_pointer().text_size(11).text_color(t.dim)
+        .when(slim, (el) => el.pt(5).pb(5))
+        .when(!slim, (el) => el.child(h_flex().id("usage-toggle").px(8).pt(2).pb(4).gap(4).items_center().cursor_pointer().text_size(11).text_color(t.dim)
           .hover((st) => st.text_color(t.foreground))
           .tooltip(this.collapsed ? "Show the numbers" : "Just the bars")
           .on_click((_e, cx) => this.toggle(cx))
           .child(div().flex_1().child("Usage"))
-          .child(div().flex_none().child(this.collapsed ? "▸" : "▾")))
+          .child(div().flex_none().child(this.collapsed ? "▸" : "▾"))))
         .when(rows.length === 0, (el) => el.child(div().px(8).pb(4).text_size(11.5).text_color(t.dim)
           .child("No usage yet: sign in to Claude Code or Codex")))
         .children(rows.map(row)));

@@ -18,7 +18,7 @@
 <div class="stage"><iframe id="mock" scrolling="no"></iframe></div>
 <script>
 const UNITS = {
-  "quick-links": { tag: "GitHub, PR, CI and Linear for the focused terminal, in the top bar.",
+  "quick-links": { tag: "GitHub, PR, CI and Linear for your terminal, in the top bar or each pane's header.",
     bullets: ["Repo, branch PR and a CI dot", "PRs in other repos that name the issue", "Linear issue with its status, worktree, editor"],
     page: "topbar.html", w: 920, h: 200, scale: 1.0, x: 60, y: 300 },
   "issue-worktree": { tag: "One git worktree per issue, made and cleaned up from a side panel.",
@@ -42,9 +42,9 @@ const UNITS = {
   "agents-compact": { tag: "Herdr's Agents list, a little smaller, so more agents fit.",
     bullets: ["Rows 26px instead of 30, text 12px instead of 13", "Everything else as in Herdr's own list", "A copy of Herdr 0.1.18's agents mod"],
     page: "compact.html", w: 310, h: 760, scale: 0.98, x: 330, y: 20 },
-  "custom-herdr": { kind: "HERDR LAYOUT", tag: "Herdr's main layout with the whole worktree-per-issue kit wired in.",
-    bullets: ["Quick links in the top bar, usage in the sidebar", "Files, Changes, PRs and Worktrees panels", "Compact spaces and agents; inactive panes fade"],
-    page: "overview.html", w: 1400, h: 820, scale: 0.68, x: 40, y: 120 },
+  "custom-herdr": { kind: "HERDR LAYOUT", tag: "Herdr's sheet layout with the whole worktree-per-issue kit wired in.",
+    bullets: ["Each pane's PR, CI and Linear issue in its header", "Files, Changes, PRs and Worktrees panels", "Framed panes, slim usage gauges"],
+    page: "sheet.html?v=c&tag=0", w: 1400, h: 820, scale: 0.68, x: 40, y: 120 },
 };
 const unit = new URLSearchParams(location.search).get("unit"), u = UNITS[unit];
 document.getElementById("kind").textContent = u.kind ?? "HERDR MOD";

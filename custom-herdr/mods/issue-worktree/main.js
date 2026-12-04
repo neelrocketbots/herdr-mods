@@ -31,7 +31,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
-import { exec, run, props, closeOverlay, theme, checking, focused, spaces, panes, home, notify, shared, setShared, layout } from "herdr";
+import { exec, run, props, closeOverlay, theme, checking, focused, spaces, panes, agents, home, notify, shared, setShared, layout } from "herdr";
 import { ciSummary, CI_COLOR, CI_WORD } from "./ci.js";
 import { openInEditor, editorName } from "./editor.js";
 import { linearId, issueStatus, STATUS_COLOR } from "./linear.js";
@@ -166,6 +166,30 @@ function spaceOf(path, all) {
     return !all.some((c) => c.path !== path && c.path.length > path.length && inside(at, c.path));
   });
 }
+
+// The agent working in a worktree (its pane's folder is inside it, not in a
+// deeper worktree), the most urgent first: needs you, working, then done.
+// Idle agents aren't shown.
+const URGENT = { blocked: 3, working: 2, done: 1 };
+function agentIn(path, all) {
+  const inside = (p, dir) => p === dir || p.startsWith(dir + "/");
+  const cwd = new Map(panes().map((p) => [p.pane, p.cwd]));
+  const remote = new Set(spaces().filter((s) => s.machine).map((s) => s.id));
+  let best = null;
+  for (const a of agents()) {
+    const at = cwd.get(a.pane);
+    if (!URGENT[a.status] || remote.has(a.space) || !at || !inside(at, path)) continue;
+    if (all.some((c) => c.path !== path && c.path.length > path.length && inside(at, c.path))) continue;
+    if (!best || URGENT[a.status] > URGENT[best.status] || (a.status === best.status && (a.since ?? 0) > (best.since ?? 0))) best = a;
+  }
+  return best;
+}
+
+// "6m", "2h", "3d" since an epoch-ms time.
+const lasted = (since) => {
+  const m = Math.max(0, Math.round((Date.now() - since) / 60_000));
+  return m < 1 ? "now" : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
+};
 
 const ago = (s) => {
   const d = Date.now() / 1000 - s;
@@ -509,6 +533,11 @@ export default class IssueWorktree extends View {
       const label = folderLabel(c.path, this.repo?.root ?? ""), branchNote = c.branch === label ? null : (c.branch ?? "detached");
       // The worktree whose space is the one shown now.
       const current = Boolean(there?.active), working = this.busyPath === c.path;
+      // Its agent's state, "Claude working · 6m", at the start of line two.
+      const agent = panel ? agentIn(c.path, all) : null;
+      const agentName = agent?.program?.name ?? "Agent";
+      const agentWord = !agent ? "" : agent.status === "blocked" ? `${agentName} needs you` : `${agentName} ${agent.status}`;
+      const agentColor = !agent ? null : agent.status === "blocked" ? t.blocked : agent.status === "working" ? (t.working ?? t.accent) : t.dim;
       return v_flex().id(`iw-wt-${i}`).flex_none().px(10).justify_center().rounded(7).cursor_pointer()
         .when(panel, (el) => el.py(7).gap(3)).when(!panel, (el) => el.min_h(44).py(5))
         .when(current && !confirming && !renaming, (el) => el.bg(t.selected))
@@ -534,6 +563,13 @@ export default class IssueWorktree extends View {
           .when(Boolean(there), (el) => el.child(div().flex_none().text_size(11).text_color(t.accent).child("open")))
           .when(!there && c.at > 0, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(ago(c.at)))))
         .child(h_flex().gap(2).items_center()
+          .when(Boolean(agent), (el) => el.child(h_flex().id(`iw-agent-${i}`).flex_none().gap(5).mr(6).items_center().text_size(11.5).text_color(agentColor)
+            .tooltip(`${agent.tab_name || agent.space_name}: ${agentWord} since ${new Date(agent.since ?? Date.now()).toLocaleTimeString()}`)
+            .on_click((_e, cx) => { cx.stop_propagation(); run("pane.focus", { pane: agent.pane }); })
+            .child(agent.status === "working"
+              ? svg("mods/issue-worktree/spinner.svg").size(11).text_color(agentColor).spin(900)
+              : div().size(6).rounded(3).bg(agent.status === "blocked" ? t.blocked : t.done ?? t.ansi2))
+            .child(agent.since ? `${agentWord} · ${lasted(agent.since)}` : agentWord)))
           .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(branchNote ? `${branchNote}  ·  ${tilde(c.path)}` : tilde(c.path)))
           .when(working, (el) => el.child(h_flex().flex_none().gap(5).items_center().px(5).text_size(11).text_color(t.muted)
             .child(svg("mods/issue-worktree/spinner.svg").size(12).text_color(t.working ?? t.accent).spin(900)).child(this.busy ?? "Working…")))
@@ -610,10 +646,15 @@ export default class IssueWorktree extends View {
       .child(svg("mods/issue-worktree/spinner.svg").size(12).text_color(t.working ?? t.accent).spin(900)).child(this.busy ?? "");
     if (panel) {
       // Sized like the PRs panel: 13px text, a 42px header, 11.5px secondary lines.
-      return v_flex().id("issue-worktree").track_focus(this.handle).size_full().min_h(0).rounded(10).overflow_hidden()
-        .bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
-        .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
-          .child(div().flex_none().font_semibold().child("Worktrees"))
+      // bare: embedded in a layout's sheet (Herdr 0.1.19+), no frame of its own, a 32px header.
+      const bare = props()?.bare === true;
+      return v_flex().id("issue-worktree").track_focus(this.handle).size_full().min_h(0).overflow_hidden()
+        .when(!bare, (el) => el.rounded(10).bg(t.background).border_1().border_color(t.border))
+        .text_color(t.foreground).text_size(13)
+        .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
+          .when(bare, (el) => el.text_size(12.5))
+          .when(!bare, (el) => el.border_b(1).border_color(t.border))
+          .child((bare ? div().flex_none().font_medium() : div().flex_none().font_semibold()).child("Worktrees"))
           .when(Boolean(repoName), (el) => el.child(div().min_w(0).truncate().text_size(11).text_color(t.dim).child(repoName))))
         .child(v_flex().flex_none().px(14).py(10).gap(8).border_b(1).border_color(t.border)
           .child(h_flex().gap(6).items_center()

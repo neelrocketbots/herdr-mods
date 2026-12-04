@@ -20,8 +20,13 @@ its PR and CI, ready to open, rename or remove.
   `merged`) with a CI dot, its Linear issue's status when there's a Linear API
   key ([setup](../README.md#linear-issue-status-optional); click opens the issue), `open` when a space shows
   it, else how long since its last commit.
+- **Agent status** (panel): when an agent works in the worktree, line two starts
+  with it: `Claude working · 6m` with a spinner, `Claude needs you · 2m`, or
+  `Claude done · 1h`. Idle agents aren't shown. Click it to go to the agent's pane.
 - **Click a row**: go to its space, or open one there.
 - **Editor icon**: open the worktree in your editor.
+- **In a sheet layout** (Herdr 0.1.19+), give the panel block `{ "bare": true }`:
+  no frame of its own and a 32px header, like Herdr's Files and Changes.
 - **rename**: rename the branch; optionally move the folder to
   `.worktrees/<last part of the new name>` too (closes and reopens its space). Warns when the branch
   was pushed: the remote keeps the old name.

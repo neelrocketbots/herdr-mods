@@ -1,10 +1,10 @@
-// changes-editor: clone of the shipped `changes` mod with an "Open in <editor>"
+// changes-editor: clone of the shipped `changes` mod (Herdr 0.1.20) with an "Open in <editor>"
 // header button for the selected file (editor from herdr-mods.json). Shipped
 // mods are rewritten on every start, so changes live here; the custom-herdr
 // layout's Changes block points at it.
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, checking, shared, notify, home, appHome } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, checking, shared, notify, home, appHome } from "herdr";
 import { openInEditor, editorName, editorApp } from "./editor.js";
 import { canOpenInBrowser, openInBrowser, defaultBrowser } from "./browser.js";
 import { appIcon } from "./app-icon.js";
@@ -347,12 +347,18 @@ export default class Changes extends View {
     this.lookIcons(cx);
     const t = theme(), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
     const enabled = Boolean(this.message.trim() && this.root && !this.busy && !this.loading);
-    return v_flex().id("changes").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13).track_focus(this.handle)
+    // bare: embedded in a layout's sheet (Herdr 0.1.19+), no frame of its own.
+    const bare = props()?.bare === true;
+    return v_flex().id("changes").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
+      .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
+      .track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "escape" && this.typing) { this.typing = false; this.handle.focus(); cx.stop_propagation(); cx.notify(); }
       })
-      .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(div().font_semibold().child("Changes"))
+      .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
+        .when(bare, el => el.text_size(12.5))
+        .when(!bare, el => el.border_b(1).border_color(t.border))
+        .child((bare ? div().font_medium() : div().font_semibold()).child("Changes"))
         .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${this.files.length} files`))
         .child(div().flex_1()).child(div().text_size(11).text_color(t.ansi2).child(`+${add}`)).child(div().text_size(11).text_color(t.ansi1).child(`−${del}`))
         .when(Boolean(this.open) && Boolean(this.root) && !this.on && canOpenInBrowser(this.open) && this.files.find((f) => f.path === this.open)?.status !== "D", (el) => el.child(

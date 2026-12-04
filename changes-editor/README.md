@@ -14,7 +14,7 @@ buttons for the selected changed file.
   On macOS the two buttons show the apps' own icons (your default browser's and
   your editor's), trimmed to the logo, with "Open in Chrome" / "Open in Zed" on hover; elsewhere, or
   until the icon is ready, a plain globe and `</>`.
-- Everything else is Herdr's Changes panel as shipped (0.1.18): changed files,
+- Everything else is Herdr's Changes panel as shipped (0.1.20), including `bare` for sheet layouts: changed files,
   their diffs in your terminal font size, committing from the panel, and one git
   scan shared with Files that pauses while Herdr isn't focused.
 
