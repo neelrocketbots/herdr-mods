@@ -6,7 +6,7 @@ each pane's header carries its branch's PR, CI and Linear issue
 and `issue-worktree`, `usage-limits` sits above the sidebar footer, and there are shortcuts for the Worktrees panel and the PR
 inbox.
 
-![The custom-herdr layout: spaces with their worktrees and agents on the left, two Claude Code panes whose headers show each worktree's PR and Linear issue, and the Worktrees panel open on the right with each worktree's agent status](screenshot.png)
+![The custom-herdr layout: spaces with their worktrees and agents on the left, framed panes with 8px gaps whose headers show the worktree's PR and Linear issue, and slim usage gauges above the sidebar footer](screenshot.png)
 
 ## What's in it
 
@@ -33,10 +33,11 @@ Herdr's own options (pane gaps, sidebar button, space marks, helpers), plus:
 | Option | Choices | |
 | --- | --- | --- |
 | Branch links | **Pane headers**, Top bar | where the repo, PR, CI and Linear buttons go |
-| Usage limits | **Full**, Slim, Hidden | slim: one line of gauges per account |
+| Usage limits | Full, **Slim**, Hidden | slim: one line of gauges per account |
 
-Pane gaps 8 + Slim + letter marks is the framed look; the defaults (bold)
-are closest to Herdr's.
+Defaults in bold. The layout also starts with **Pane gaps 8** (Herdr's own
+default is off): framed, rounded panes, each with its own links in its header.
+Gaps off, Full and Top bar is closest to Herdr's own look.
 
 ## Install
 

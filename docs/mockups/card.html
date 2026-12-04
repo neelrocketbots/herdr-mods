@@ -43,8 +43,8 @@ const UNITS = {
     bullets: ["Rows 26px instead of 30, text 12px instead of 13", "Everything else as in Herdr's own list", "A copy of Herdr 0.1.18's agents mod"],
     page: "compact.html", w: 310, h: 760, scale: 0.98, x: 330, y: 20 },
   "custom-herdr": { kind: "HERDR LAYOUT", tag: "Herdr's sheet layout with the whole worktree-per-issue kit wired in.",
-    bullets: ["Each pane's PR, CI and Linear issue in its header", "Files, Changes, PRs and Worktrees panels", "Usage gauges; looks to pick in Settings"],
-    page: "sheet.html?v=b&tag=0", w: 1400, h: 820, scale: 0.68, x: 40, y: 120 },
+    bullets: ["Each pane's PR, CI and Linear issue in its header", "Files, Changes, PRs and Worktrees panels", "Framed panes, slim usage gauges"],
+    page: "sheet.html?v=c&tag=0", w: 1400, h: 820, scale: 0.68, x: 40, y: 120 },
 };
 const unit = new URLSearchParams(location.search).get("unit"), u = UNITS[unit];
 document.getElementById("kind").textContent = u.kind ?? "HERDR MOD";

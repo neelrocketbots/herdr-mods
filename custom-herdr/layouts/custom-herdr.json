@@ -10,7 +10,7 @@
       "kind": "choice",
       "label": "Pane gaps",
       "description": "Space between split panes.",
-      "default": "off",
+      "default": "8",
       "choices": [
         {
           "value": "off",
@@ -226,7 +226,7 @@
       "kind": "choice",
       "label": "Usage limits",
       "description": "Claude and Codex rate-limit gauges in the sidebar.",
-      "default": "full",
+      "default": "slim",
       "choices": [
         {
           "value": "full",

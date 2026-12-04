@@ -35,13 +35,13 @@ the roomy and the dense look.
 
 ## Options (Settings › Look)
 
-Herdr's `pane_gaps`, `sidebar_button`, `space_marks` and `helpers`, copied
-from `main`, plus two of ours. Mods read them with `layoutOptions()`.
+Herdr's `pane_gaps` (default changed from `off` to `8`), `sidebar_button`,
+`space_marks` and `helpers`, copied from `main`, plus two of ours. Mods read them with `layoutOptions()`.
 
 - `links` (Branch links): `headers` (default) or `topbar`. quick-links in a
   pane header shows chips unless it's `topbar`; the top-bar block shows the
   branch links unless it's `headers`.
-- `usage` (Usage limits): `full` (default), `slim` or `hidden`. usage-limits
+- `usage` (Usage limits): `full`, `slim` (default) or `hidden`. usage-limits
   draws one line per account when slim; `hidden` sets `hidden` on the `usage`
   block through the option's `set`.
 
@@ -64,9 +64,9 @@ from `main`, plus two of ours. Mods read them with `layoutOptions()`.
 
 Clone Herdr's `main` (`layout.clone`), then:
 
-- Root: add the two options above to `options`, `preview:
+- Root: set `pane_gaps`' default to `"8"`, add the two options above to `options`, `preview:
   "layouts/custom-herdr.svg"`, `link_handlers: ["files-md"]`.
-- Insert a `usage` block (`usage-limits`, `{ block: "usage" }`, px 62) before
+- Insert a `usage` block (`usage-limits`, `{ block: "usage" }`, px 62; it sizes itself) before
   `sidebar-footer`.
 - Wrap the `tabs` block in a `topbar` row (its 46px, `window_drag`): `tabs`
   (weight 1), then a `quick-links` block (`{ block: "quick-links", sheet:
