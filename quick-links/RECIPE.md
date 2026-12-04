@@ -98,6 +98,13 @@ pane's links as chips.
 - PRs: in a layout with the `prs` slot it toggles the panel (`layout.select` on
   `panel-body`, then `layout.show`/`layout.hide` on `panel`). Otherwise it runs
   `mod.open` on `pr-inbox`. The count is `shared("prinbox.review")`.
+- Projects: settings' `linearProjectPrefixes` (e.g. `["flight/"]`). A branch
+  with no issue ID that starts with one gives a slug (the rest of the branch,
+  lowercased). `projectStatus` (linear.js) asks Linear's `searchProjects` for
+  the slug's words and keeps the project whose URL ends in
+  `/project/<slug>-<hash>`. The Linear chip then shows the project's name,
+  the logo in its status color, tooltip "Linear project · <status>: <name>".
+  Found projects stay fresh 2 min, misses 30 min; cached with the rest.
 - The editor button opens the terminal's folder in the configured editor.
 - Settings come from `~/.config/herdr-app/herdr-mods.json`, re-read every 5s.
   `linear` maps a GitHub owner to its Linear workspace slug, with `"*"` for any

@@ -9,7 +9,7 @@ import { h_flex } from "gpui-base";
 import { exec, focused, panes, spaces, agents, run, theme, window, checking, props, notify, openOverlay, layout, layoutOptions, shared, setShared, readTextFile, appHome, nextCommand, home } from "herdr";
 import { ciSummary, CI_COLOR, CI_WORD } from "./ci.js";
 import { readSettings, editorOf, openInEditor, SETTINGS } from "./editor.js";
-import { linearId, issueStatus, NoLinearKey, STATUS_COLOR } from "./linear.js";
+import { linearId, issueStatus, projectSlug, projectStatus, NoLinearKey, STATUS_COLOR } from "./linear.js";
 
 // Settings come from herdr-mods.json in the app folder (see editor.js),
 // re-read every SETTINGS_MS. `linear` maps a GitHub owner to its Linear
@@ -26,6 +26,7 @@ const ISSUE_TTL = 5 * 60_000;
 // Linear status: asked again after STATUS_TTL; without a key, checked again after NO_KEY_TTL.
 const STATUS_TTL = 2 * 60_000;
 const NO_KEY_TTL = 5 * 60_000;
+const PROJECT_MISS_TTL = 30 * 60_000; // a project prefix branch with no matching project
 // How long a PR lookup stays fresh: running CI changes fast, a merged or
 // closed PR not at all, a branch without a PR yet somewhere between.
 function prTtl(pr) {
@@ -81,6 +82,8 @@ const C = {
   trees: new Map(),    // machine|cwd -> { top, linked }: is it a worktree (not the main checkout)
   wtCounts: new Map(), // machine|cwd -> { value: linked worktrees in its repo, at }
   statuses: new Map(), // ISSUE-ID -> { value: { id, title, url, state, type, color } | null, at }
+  projects: new Map(), // project slug -> { value: { id: "Project", title, url, state, type, color } | null, at }
+  projectPrefixes: [], // herdr-mods.json linearProjectPrefixes: branches that name a Linear project
   noKeyAt: 0,          // when Linear last had no key (or refused it)
   inflight: new Map(), // same keys -> Promise, so one lookup per key
   linear: {},          // from herdr-mods.json
@@ -166,6 +169,8 @@ export default class QuickLinks extends View {
       C.settingsKey = key;
       const linear = settings.linear ?? {};
       C.linear = typeof linear === "object" && !Array.isArray(linear) ? linear : {};
+      const prefixes = settings.linearProjectPrefixes ?? [];
+      C.projectPrefixes = (Array.isArray(prefixes) ? prefixes : [prefixes]).filter((p) => typeof p === "string" && p);
       C.editor = editorOf(settings).name;
       // The other mods label their editor buttons from this (no polling there).
       if (shared("herdr-mods.editor") !== C.editor) setShared("herdr-mods.editor", C.editor);
@@ -178,7 +183,7 @@ export default class QuickLinks extends View {
   restore() {
     try {
       const c = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "{}");
-      for (const name of ["repos", "prs", "issuePrs", "trees", "statuses"]) {
+      for (const name of ["repos", "prs", "issuePrs", "trees", "statuses", "projects"]) {
         for (const [k, v] of c[name] ?? []) if (v && typeof v.at === "number") C[name].set(k, v);
       }
     } catch {}
@@ -189,7 +194,7 @@ export default class QuickLinks extends View {
     C.dirty = false;
     const oldest = Date.now() - CACHE_DAYS * 86400_000;
     const keep = (m) => [...m].filter(([, v]) => v.at > oldest).sort((a, b) => b[1].at - a[1].at).slice(0, CACHE_MAX);
-    for (const name of ["repos", "prs", "issuePrs", "trees", "statuses"]) {
+    for (const name of ["repos", "prs", "issuePrs", "trees", "statuses", "projects"]) {
       const kept = keep(C[name]);
       C[name].clear();
       for (const [k, v] of kept) C[name].set(k, v);
@@ -197,7 +202,7 @@ export default class QuickLinks extends View {
     try {
       localStorage.setItem(CACHE_KEY, JSON.stringify({
         repos: [...C.repos], prs: [...C.prs], issuePrs: [...C.issuePrs], trees: [...C.trees],
-        statuses: [...C.statuses] }));
+        statuses: [...C.statuses], projects: [...C.projects] }));
     } catch {}
   }
 
@@ -279,6 +284,15 @@ export default class QuickLinks extends View {
       const repo = C.repos.get(repoKey)?.value;
       if (!repo || !branch || BASE_BRANCHES.has(branch)) return;
       const linear = this.slug(repo) ? linearId(branch) : null;
+      // No issue in the branch, but a project prefix (flight/<project slug>):
+      // the Linear project whose URL ends in that slug.
+      const project = this.slug(repo) ? projectSlug(branch, C.projectPrefixes) : null;
+      if (project && this.wantProject(project)) {
+        cx.spawn(async (cx) => {
+          await this.once(`project|${project}`, () => this.lookupProject(project));
+          if (gen === this.gen) this.apply(this.build(ctx, branch), cx);
+        });
+      }
       if (linear && this.wantStatus(linear)) {
         cx.spawn(async (cx) => {
           await this.once(`status|${linear}`, () => this.lookupStatus(linear));
@@ -378,6 +392,23 @@ export default class QuickLinks extends View {
     return !this.fresh(C.statuses.get(issue), STATUS_TTL);
   }
 
+  // Projects not found are asked again after PROJECT_MISS_TTL.
+  wantProject(slug) {
+    if (Date.now() - C.noKeyAt < NO_KEY_TTL) return false;
+    const hit = C.projects.get(slug);
+    return !this.fresh(hit, hit && !hit.value ? PROJECT_MISS_TTL : STATUS_TTL);
+  }
+
+  async lookupProject(slug) {
+    try {
+      const found = await projectStatus([slug]);
+      C.projects.set(slug, { value: found[slug] ?? null, at: Date.now() });
+      C.dirty = true;
+    } catch (e) {
+      if (e instanceof NoLinearKey) C.noKeyAt = Date.now();
+    }
+  }
+
   async lookupStatus(issue) {
     try {
       const found = await issueStatus([issue]);
@@ -469,6 +500,14 @@ export default class QuickLinks extends View {
       }
     }
 
+    const project = !issue && slug ? projectSlug(branch, C.projectPrefixes) : null;
+    const p = project ? C.projects.get(project)?.value : null;
+    if (p) {
+      // A project branch (linearProjectPrefixes): the project's name, the
+      // logo in its status color.
+      links.push({ id: "linear", icon: "linear", label: p.title, url: p.url, color: p.color ?? STATUS_COLOR[p.type] ?? "muted",
+        tip: `Linear project · ${p.state}: ${p.title}` });
+    }
     if (issue) {
       // With status: "WEB-140 · In Review", the logo in the status's color; an issue
       // moved to another team shows (and opens) its new ID.
