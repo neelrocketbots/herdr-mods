@@ -148,6 +148,7 @@ function tabrow({ links }) {
       <div class="pb row"><i data-i="file"></i>Files</div>
       <div class="pb row"><i data-i="changes"></i>Changes</div>
       <div class="pb row ${v === "a" ? "on" : ""}"><i data-i="pr"></i>PRs<span class="n">3</span></div>
+      <div class="pb row"><i data-i="linear"></i>Linear<span class="n">2</span></div>
       <div class="pb row ${v === "b" ? "on" : ""}"><i data-i="worktree"></i>Worktrees<span class="n">4</span></div>
       ${ql}
     </div>
@@ -160,7 +161,7 @@ function header({ icon, name, loc, chips, focus }) {
     <span class="acts row"><span>${ic("split")}</span><span>${ic("splitd")}</span><span>${ic("zoom")}</span><span>${ic("close")}</span></span></div>`;
 }
 const chipPR = (n, c, s) => `<span class="chip2 row"><i data-i="pr" style="color:var(--${c})"></i>#${n}${s ? ` <span class="dot ${s}" style="width:6px;height:6px"></span>` : ""}</span>`;
-const chipLin = (id, st, col) => `<span class="chip2 row"><i data-i="linear" style="color:${col}"></i>${id} · ${st}</span>`;
+const chipLin = (id, st, col, note = "") => `<span class="chip2 row"><i data-i="linear" style="color:${col}"></i>${id} · ${st}${note ? `<span style="font-size:10.5px;color:var(--yellow)">${note}</span>` : ""}</span>`;
 const chipEd = `<span class="chip2 row" style="padding:0 5px"><i data-i="editor"></i></span>`;
 const claude = `<i data-i="claude" style="color:var(--orange)"></i>`;
 
@@ -200,8 +201,9 @@ const prPanel = `<div class="panel">
     <div class="fold">▸ Bots (5)</div><div class="fold">▸ No activity for 30+ days (2)</div>
   </div></div>`;
 
+const TITLES = { "WEB-128": "CSV export for the invoices table", "WEB-131": "Chart tooltips clip at the right edge", "WEB-112": "Timezone drift in monthly reports" };
 const wtRow = (name, pr, lin, agent, cur) => `<div class="wtr col ${cur ? "cur" : ""}">
-    <div class="row" style="gap:7px"><span class="grow trunc">${name}</span>${pr}${lin}</div>
+    <div class="row" style="gap:7px"><span style="flex:none">${name}</span><span class="grow trunc dim" style="font-size:11.5px">${TITLES[name] ?? ""}</span>${pr}${lin}</div>
     <div class="sub row">${agent}<span class="grow"></span><span class="act"><i data-i="editor" style="width:13px;height:13px"></i></span><span class="act">rename</span><span class="act">remove</span></div></div>`;
 const wtPanel = `<div class="panel">
   <div class="hdr row"><b style="font-weight:500">Worktrees</b><span class="dim" style="font-size:11px">web-app</span><span class="grow"></span><span class="dim" style="font-size:11px">${ic("plus")}</span></div>
@@ -221,13 +223,13 @@ const variants = {
     panel: prPanel },
   b: { title: "B · Pane headers", sb: { compact: false, letters: true, usage: "full" }, links: false, gaps: false,
     panes: `<div class="panes">
-      <div class="pane2 focus">${header({ icon: claude, name: "Claude Code", loc: "web-app/.worktrees/WEB-128", focus: true, chips: [chipPR(482, "green", "yellow"), chipLin("WEB-128", "In Review", "#0f9d58"), chipEd] })}<div class="term2">${termClaude}</div></div>
+      <div class="pane2 focus">${header({ icon: claude, name: "Claude Code", loc: "web-app/.worktrees/WEB-128", focus: true, chips: [chipPR(482, "green", "yellow"), chipLin("WEB-128", "In Review", "#0f9d58", "due 6 Dec"), chipEd] })}<div class="term2">${termClaude}</div></div>
       <div class="pane2 dimmed">${header({ icon: claude, name: "Claude Code", loc: "web-app/.worktrees/WEB-131", chips: [chipPR(479, "dim"), chipLin("WEB-131", "In Progress", "#f2c94c"), chipEd] })}<div class="term2">${termClaude2}</div></div>
     </div>`,
     panel: wtPanel, pw: 340 },
   c: { title: "C · Gaps + slim", sb: { compact: false, letters: false, usage: "slim" }, links: false, gaps: true,
     panes: `<div class="panes v">
-      <div class="pane2 focus">${header({ icon: claude, name: "Claude Code", loc: "web-app/.worktrees/WEB-128", focus: true, chips: [chipPR(482, "green", "yellow"), chipLin("WEB-128", "In Review", "#0f9d58"), chipEd] })}<div class="term2">${termClaude}</div></div>
+      <div class="pane2 focus">${header({ icon: claude, name: "Claude Code", loc: "web-app/.worktrees/WEB-128", focus: true, chips: [chipPR(482, "green", "yellow"), chipLin("WEB-128", "In Review", "#0f9d58", "due 6 Dec"), chipEd] })}<div class="term2">${termClaude}</div></div>
       <div class="pane2 dimmed" style="flex:none;height:170px">${header({ icon: ic("shell"), name: "zsh", loc: "web-app/.worktrees/WEB-128 · WEB-128" })}<div class="term2">${termZsh}</div></div>
     </div>`,
     panel: "" },

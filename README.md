@@ -5,7 +5,8 @@
 Mods and a layout for the [Herdr](https://herdr.dev) desktop app, built around
 one git worktree per Linear issue: GitHub, PR, CI and Linear links for the
 focused terminal and in every pane's header, a worktrees panel with each
-worktree's agent status, a PR inbox, markdown previews, rate-limit gauges, and
+worktree's agent status, a Linear panel (your issues, your branch's project,
+your notifications), a PR inbox, markdown previews, rate-limit gauges, and
 "open in your editor" everywhere.
 
 ![The custom-herdr layout: each pane's header shows its worktree's PR and Linear issue, the Worktrees panel open on the right](custom-herdr/screenshot.png)
@@ -21,8 +22,8 @@ and a screenshot. Take one or all.
 
 | Unit | What it is |
 | --- | --- |
-| [`quick-links`](quick-links) | Top bar, or each pane's header: GitHub repo, the branch's PR with a CI dot, open PRs in other repos that name the branch's Linear issue, the Linear issue, your editor. Adds **PRs**, **Worktree** and **Merged · clean up** when `pr-inbox` / `issue-worktree` are installed |
-| [`issue-worktree`](issue-worktree) | Side panel, or dialog (⌘⌥N): make `<repo>/.worktrees/<name>` on branch `<name>` from a fresh `origin/master`; list worktrees with PR and CI; rename, remove, open in your editor |
+| [`quick-links`](quick-links) | Top bar, or each pane's header: GitHub repo, the branch's PR with a CI dot, open PRs in other repos that name the branch's Linear issue, the Linear issue, your editor. Linear chips add priority, due date or project progress. Adds **PRs**, **Linear**, **Worktree** and **Merged · clean up** when `pr-inbox` / `linear-panel` / `issue-worktree` are installed |
+| [`issue-worktree`](issue-worktree) | Side panel, or dialog (⌘⌥N): make `<repo>/.worktrees/<name>` on branch `<name>` from a fresh `origin/master`; list worktrees with PR, CI, Linear title and status, and their agent's state; rename, remove, open in your editor |
 | [`linear-panel`](linear-panel) | Side panel: your open Linear issues (one click to a worktree), the Linear project your branch belongs to (progress, milestones, issues with PRs), and your Linear notifications, counted on the top bar's Linear button |
 | [`pr-inbox`](pr-inbox) | PRs waiting on your review and your own, across repos. A side panel in `custom-herdr`, a dialog (⌘⌥P) anywhere else |
 | [`files-md`](files-md) | Herdr's Files panel, plus rendered markdown (images included), Ctrl/Cmd-clicked terminal file paths opening in it at their line, wrap, and open in your editor |
@@ -33,8 +34,14 @@ and a screenshot. Take one or all.
 | [`custom-herdr`](custom-herdr) | Layout: Herdr's main layout (0.1.19+ sheet look) with all of the above wired in except the two older lists, plus Settings › Look options (bundles its own copies of the mods) |
 
 <p>
-  <img src="issue-worktree/screenshot.png" alt="The Worktrees panel: a name field, then the existing worktrees with their PRs, CI and Linear status, one confirming Remove" width="49%">
-  <img src="files-md/screenshot.png" alt="The Files panel showing a rendered markdown file with Source and Open in Zed buttons" width="42%">
+  <img src="issue-worktree/screenshot.png" alt="The Worktrees panel: a name field, then the existing worktrees with their Linear titles, PRs, CI, Linear status and agent state, one confirming Remove" width="49%">
+  <img src="linear-panel/screenshot.png" alt="The Linear panel on its Project tab: progress, milestones, and the project's issues with assignee and linked PRs" width="45%">
+</p>
+<p>
+  <img src="quick-links/screenshot.png" alt="The top bar: PRs, Linear and Worktree with counts, then the repo, the branch's PR with a CI dot, a PR in another repo, the Linear issue with its due date, and Zed" width="94%">
+</p>
+<p>
+  <img src="files-md/screenshot.png" alt="The Files panel showing a rendered markdown file with Source and Open in Zed buttons" width="45%">
 </p>
 
 ## Install
@@ -64,9 +71,10 @@ Requires Herdr 0.1.18 or newer, `git`, `jq`, and `gh` signed in (`gh auth status
 {
   "editor": "zed",
   "linear": {
-    "your-github-org": "your-linear-workspace"
-  },
-  "linearProjectPrefixes": ["flight/"]
+    "workspace": "your-linear-workspace",
+    "githubOrgs": ["your-github-org"],
+    "projectBranchPrefixes": ["flight/"]
+  }
 }
 ```
 
@@ -75,25 +83,31 @@ Requires Herdr 0.1.18 or newer, `git`, `jq`, and `gh` signed in (`gh auth status
   app); a macOS app, `{ "name": "BBEdit", "app": "BBEdit" }`; or a command,
   `{ "name": "Helix", "command": ["wezterm", "start", "--", "hx", "{path}"] }`.
   Buttons are labelled with its name.
-- `linear`: maps a GitHub owner (the `org` in `github.com/org/repo`) to its
-  Linear workspace slug (the part after `linear.app/`); `"*"` maps every repo.
-  Linear links, and the lookup of PRs in other repos that name the branch's
-  issue, only appear for mapped owners.
-- `linearProjectPrefixes` (optional): branch prefixes that name a Linear
+- `linear.workspace`: your Linear workspace (the part after `linear.app/`).
+- `linear.githubOrgs`: the GitHub orgs (the `org` in `github.com/org/repo`)
+  whose repos get Linear links; `["*"]` for every repo. Linear links, and the
+  lookup of PRs in other repos that name the branch's issue, only appear in
+  these repos, so personal repos with branch names like `plan-1/...` stay quiet.
+- `linear.projectBranchPrefixes` (optional): branch prefixes that name a Linear
   project rather than an issue. `flight/voice-routing-fallback-and-distribution`
   shows the project whose URL is
   `linear.app/<workspace>/project/voice-routing-fallback-and-distribution-<hash>`,
   with its status (an exact match, so similarly named projects don't count).
   Needs the Linear API key below; branches with an issue ID keep the issue.
 
+The older format still works: `"linear": { "<github org>": "<workspace>" }`
+with `"linearProjectPrefixes": [...]` at the top level.
+
 Changes apply within a few seconds. Other knobs are constants at the top of each
 `main.js` (see each unit's RECIPE.md).
 
 ## Linear issue status (optional)
 
-With a Linear API key, the top bar's Linear button reads `WEB-140 · In Review`
-with the Linear logo in the status's color, and each worktree row shows its
-issue's status.
+With a Linear API key, the Linear chip (in the top bar or a pane header) reads
+`WEB-140 · In Review` with the Linear logo in the status's color, plus
+priority and due date; each worktree row shows its issue's title and status;
+`flight/` branches show their project (see `linear.projectBranchPrefixes`); and the
+Linear panel lists your issues, the branch's project and your notifications.
 
 1. In Linear, **Settings → Account → Security & access → Personal API keys →
    New key**. Give it **Read** permission only: the mods never write to Linear.

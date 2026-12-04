@@ -80,7 +80,7 @@ export async function issueStatus(ids) {
 }
 
 // A Linear project named by the branch: for a branch starting with one of
-// `prefixes` (herdr-mods.json `linearProjectPrefixes`, e.g. ["flight/"]) and
+// `prefixes` (herdr-mods.json `linear.projectBranchPrefixes`, e.g. ["flight/"]) and
 // naming no issue, the rest of it (`flight/voice-routing-fallback-and-distribution`
 // -> `voice-routing-fallback-and-distribution`). Project URLs end in
 // `/project/<that slug>-<hash>`, so only an exact match counts: projects with

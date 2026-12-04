@@ -33,7 +33,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
 import { exec, run, props, closeOverlay, theme, checking, focused, spaces, panes, agents, home, notify, shared, setShared, layout } from "herdr";
 import { ciSummary, CI_COLOR, CI_WORD } from "./ci.js";
-import { openInEditor, editorName, readSettings } from "./editor.js";
+import { openInEditor, editorName, readSettings, linearOf } from "./editor.js";
 import { linearId, issueStatus, projectSlug, projectStatus, describe, STATUS_COLOR } from "./linear.js";
 
 const BASE = { remote: "origin", branch: "master" };
@@ -98,7 +98,7 @@ async function runningIn(path) {
 const PR_CACHE = new Map(); // root -> { at, prs: { [branch]: pr | null } }
 const PR_TTL = 60_000;
 // Linear status per issue ID, the same way; no API key: {} (asked again after STATUS_TTL).
-const STATUS_CACHE = { at: 0, issues: {}, projects: {} }; // projects: slug -> status (linearProjectPrefixes)
+const STATUS_CACHE = { at: 0, issues: {}, projects: {} }; // projects: slug -> status (linear.projectBranchPrefixes)
 const STATUS_TTL = 60_000;
 
 // One GraphQL request for every branch's latest PR (open, merged or closed)
@@ -302,8 +302,8 @@ export default class IssueWorktree extends View {
     const root = this.repo.root;
     const list = await worktrees(root);
     const cached = PR_CACHE.get(root);
-    // herdr-mods.json linearProjectPrefixes: a `flight/<slug>` branch shows its Linear project's status.
-    const prefixes = await readSettings().then((s) => s.linearProjectPrefixes ?? [], () => []);
+    // herdr-mods.json linear.projectBranchPrefixes: a `flight/<slug>` branch shows its Linear project's status.
+    const prefixes = await readSettings().then((s) => linearOf(s).prefixes, () => []);
     for (const c of list) {
       c.pr = c.branch ? cached?.prs[c.branch] : undefined;
       c.issue = c.branch ? linearId(c.branch) : null;

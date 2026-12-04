@@ -14,7 +14,7 @@ belongs to, and your notifications. The top bar's **Linear** button
   **worktree** makes `.worktrees/<ID>` from `origin/master` in the focused
   terminal's repo (or opens the one there is), through `issue-worktree`.
   Click a row: go to its worktree's space, else open it in Linear.
-- **Project** (when the branch names one, see `linearProjectPrefixes`): the
+- **Project** (when the branch names one, see `linear.projectBranchPrefixes`): the
   project's status, progress, lead, target date and milestones, then its
   issues by status with assignee and linked GitHub PRs.
 - **Inbox**: your latest Linear notifications (mentions, comments,
@@ -43,7 +43,7 @@ Without that slot, the top bar's Linear button opens it as a dialog.
 ## Settings
 
 Needs a Linear personal API key in the Keychain
-([setup](../README.md#linear-issue-status-optional)). `linearProjectPrefixes`
+([setup](../README.md#linear-issue-status-optional)). `linear.projectBranchPrefixes`
 in `herdr-mods.json` turns on the Project tab for branches such as
 `flight/<project slug>`.
 

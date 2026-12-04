@@ -17,7 +17,7 @@ pane header mod it puts each pane's own links in its header instead.
 | `ui#91` | no PR here, but an open PR in another repo of the org names the branch's Linear issue | opens that PR |
 | `WEB-128` | the branch names a Linear issue and the owner is mapped in settings | opens the issue |
 | `WEB-128 · In Review`, logo in the status color | the same, with a Linear API key in the Keychain | opens the issue; `!!`/`!` for urgent/high priority and `overdue`/`due 6 Dec` follow it; the tooltip adds title, assignee, priority, due date, cycle and project |
-| `Voice: Routing Fallback & …` `42%`, logo in the status color | the branch starts with a `linearProjectPrefixes` prefix (`flight/<slug>`) and a Linear project's URL ends in that slug; needs the API key | opens the project |
+| `Voice: Routing Fallback & …` `42%`, logo in the status color | the branch starts with a `linear.projectBranchPrefixes` prefix (`flight/<slug>`) and a Linear project's URL ends in that slug; needs the API key | opens the project |
 | **Merged · clean up** | the PR merged and you're in a worktree (needs `issue-worktree`) | opens the worktrees panel (or dialog) on its Remove |
 | **Worktree** | in a GitHub repo (needs `issue-worktree`) | toggles the worktrees panel (dialog in layouts without one); badge = the repo's worktree count |
 | editor | always, for local folders | opens the folder in your editor |
@@ -73,8 +73,9 @@ The `custom-herdr` layout already has it.
 ## Settings
 
 In `~/.config/herdr-app/herdr-mods.json` (see the [root README](../README.md#settings-configherdr-appherdr-modsjson)):
-`editor` picks the editor button's app, `linear` maps GitHub owners to Linear
-workspaces. Without a mapping there are no Linear links. A Linear API key adds
+`editor` picks the editor button's app; `linear` names your Linear workspace,
+the GitHub orgs whose repos get Linear links, and the branch prefixes that
+name projects. Without it there are no Linear links. A Linear API key adds
 the issue's status ([setup](../README.md#linear-issue-status-optional)).
 
 ## What it runs

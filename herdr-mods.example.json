@@ -1,7 +1,8 @@
 {
   "editor": "zed",
   "linear": {
-    "your-github-org": "your-linear-workspace"
-  },
-  "linearProjectPrefixes": ["flight/"]
+    "workspace": "your-linear-workspace",
+    "githubOrgs": ["your-github-org"],
+    "projectBranchPrefixes": ["flight/"]
+  }
 }
