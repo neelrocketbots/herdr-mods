@@ -4,9 +4,9 @@
 // terminal's folder, git remote and branch).
 // On a worktree whose PR is merged, "Merged · clean up" opens the worktree
 // dialog on its Remove. The PR button carries a CI dot (click while failing opens the failing run).
-import { View, div, svg } from "gpui-kit";
+import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { exec, focused, panes, spaces, run, theme, window, checking, props, notify, openOverlay, layout, shared, setShared, readTextFile, appHome, nextCommand } from "herdr";
+import { exec, focused, panes, spaces, agents, run, theme, window, checking, props, notify, openOverlay, layout, layoutOptions, shared, setShared, readTextFile, appHome, nextCommand, home } from "herdr";
 import { ciSummary, CI_COLOR, CI_WORD } from "./ci.js";
 import { readSettings, editorOf, openInEditor, SETTINGS } from "./editor.js";
 import { linearId, issueStatus, NoLinearKey, STATUS_COLOR } from "./linear.js";
@@ -72,34 +72,47 @@ async function output(cmd, args, ctx, timeout) {
   }
 }
 
+// Lookups, settings and caches live at module scope: one copy for the top-bar
+// block and every pane header (one instance per pane), so each lookup runs once.
+const C = {
+  repos: new Map(),    // machine|cwd -> { value, at }
+  prs: new Map(),      // machine|owner/repo#branch -> { value, at }
+  issuePrs: new Map(), // machine|owner#ISSUE-ID -> { value: [pr], at }: open PRs naming the issue, any repo
+  trees: new Map(),    // machine|cwd -> { top, linked }: is it a worktree (not the main checkout)
+  wtCounts: new Map(), // machine|cwd -> { value: linked worktrees in its repo, at }
+  statuses: new Map(), // ISSUE-ID -> { value: { id, title, url, state, type, color } | null, at }
+  noKeyAt: 0,          // when Linear last had no key (or refused it)
+  inflight: new Map(), // same keys -> Promise, so one lookup per key
+  linear: {},          // from herdr-mods.json
+  editor: "Zed",       // the editor's name, for its button
+  settingsKey: null,   // last settings read, to rebuild only on change
+  settingsBad: false,
+  settingsAt: 0,       // when an instance last read them (one read per SETTINGS_MS)
+  settingsGen: 0,      // bumped when they change: instances rebuild
+  installed: { "issue-worktree": false, "pr-inbox": false }, // companion mods present?
+  dirty: false,        // caches changed since the last save
+  restored: false,
+};
+
 export default class QuickLinks extends View {
   init(_props, cx) {
     this.links = [];
-    this.repos = new Map();    // machine|cwd -> { value, at }
-    this.prs = new Map();      // machine|owner/repo#branch -> { value, at }
-    this.issuePrs = new Map(); // machine|owner#ISSUE-ID -> { value: [pr], at }: open PRs naming the issue, any repo
-    this.trees = new Map();    // machine|cwd -> { top, linked }: is it a worktree (not the main checkout)
-    this.wtCounts = new Map(); // machine|cwd -> { value: linked worktrees in its repo, at }
-    this.statuses = new Map(); // ISSUE-ID -> { value: { id, title, url, state, type, color } | null, at }
-    this.noKeyAt = 0;        // when Linear last had no key (or refused it)
-    this.inflight = new Map(); // same keys -> Promise, so one lookup per key
     this.key = null;
     this.gen = 0;
     this.at = 0;
     this.px = 0;
-    this.linear = {};        // from herdr-mods.json
-    this.editor = "Zed";     // the editor's name, for its button
-    this.settingsKey = null; // last settings read, to rebuild only on change
-    this.settingsBad = false;
-    this.installed = { "issue-worktree": false, "pr-inbox": false }; // companion mods present?
-    this.dirty = false;      // caches changed since the last save
+    this.hovered = false;
+    this.width = Infinity;   // a pane header's width, to drop chips when narrow
+    this.agentMark = null;   // latest agent state change seen in this folder
+    this.staleBefore = 0;    // lookups older than this count as stale
     if (checking()) return;
-    this.restore();
+    if (!C.restored) { C.restored = true; this.restore(); }
     cx.timer.every(SAVE_MS, () => this.save());
     this.loadSettings(cx);
     cx.timer.every(SETTINGS_MS, (cx) => this.loadSettings(cx));
     cx.timer.every(TICK_MS, (cx) => this.tick(cx));
     this.tick(cx);
+    if (this.header()) return;
     // Key and palette commands (mod.json "palette"; cmd-alt-n in custom-herdr
     // is "quick-links.worktrees"), for the focused terminal's folder.
     cx.spawn(async (cx) => {
@@ -130,31 +143,34 @@ export default class QuickLinks extends View {
   // Settings, and which companion mods are installed: the Worktree and
   // "Merged · clean up" buttons need issue-worktree, the PRs button pr-inbox.
   loadSettings(cx) {
+    if (Date.now() - C.settingsAt < SETTINGS_MS - TICK_MS) return; // another instance just did
+    C.settingsAt = Date.now();
     cx.spawn(async (cx) => {
       let changed = false;
-      for (const name of Object.keys(this.installed)) {
+      for (const name of Object.keys(C.installed)) {
         const here = (await readTextFile(`${appHome()}/mods/${name}/mod.json`).catch(() => null)) !== null;
-        if (here !== this.installed[name]) { this.installed[name] = here; changed = true; }
+        if (here !== C.installed[name]) { C.installed[name] = here; changed = true; }
       }
-      if (changed) { this.at = 0; this.tick(cx); cx.notify(); }
+      if (changed) { C.settingsGen++; this.at = 0; this.tick(cx); cx.notify(); }
       let settings;
       try {
         settings = await readSettings();
-        this.settingsBad = false;
+        C.settingsBad = false;
       } catch (e) {
-        if (!this.settingsBad) notify({ title: `${SETTINGS} is invalid`, body: String(e?.message ?? e), level: "error" });
-        this.settingsBad = true;
+        if (!C.settingsBad) notify({ title: `${SETTINGS} is invalid`, body: String(e?.message ?? e), level: "error" });
+        C.settingsBad = true;
         return;
       }
       const key = JSON.stringify(settings);
-      if (key === this.settingsKey) return;
-      this.settingsKey = key;
+      if (key === C.settingsKey) return;
+      C.settingsKey = key;
       const linear = settings.linear ?? {};
-      this.linear = typeof linear === "object" && !Array.isArray(linear) ? linear : {};
-      this.editor = editorOf(settings).name;
+      C.linear = typeof linear === "object" && !Array.isArray(linear) ? linear : {};
+      C.editor = editorOf(settings).name;
       // The other mods label their editor buttons from this (no polling there).
-      if (shared("herdr-mods.editor") !== this.editor) setShared("herdr-mods.editor", this.editor);
-      this.at = 0; // rebuild the links with the new settings
+      if (shared("herdr-mods.editor") !== C.editor) setShared("herdr-mods.editor", C.editor);
+      C.settingsGen++; // every instance rebuilds its links with the new settings
+      this.at = 0;
       this.tick(cx);
     });
   }
@@ -163,34 +179,57 @@ export default class QuickLinks extends View {
     try {
       const c = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "{}");
       for (const name of ["repos", "prs", "issuePrs", "trees", "statuses"]) {
-        for (const [k, v] of c[name] ?? []) if (v && typeof v.at === "number") this[name].set(k, v);
+        for (const [k, v] of c[name] ?? []) if (v && typeof v.at === "number") C[name].set(k, v);
       }
     } catch {}
   }
 
   save() {
-    if (!this.dirty) return;
-    this.dirty = false;
+    if (!C.dirty) return;
+    C.dirty = false;
     const oldest = Date.now() - CACHE_DAYS * 86400_000;
     const keep = (m) => [...m].filter(([, v]) => v.at > oldest).sort((a, b) => b[1].at - a[1].at).slice(0, CACHE_MAX);
-    for (const name of ["repos", "prs", "issuePrs", "trees", "statuses"]) this[name] = new Map(keep(this[name]));
+    for (const name of ["repos", "prs", "issuePrs", "trees", "statuses"]) {
+      const kept = keep(C[name]);
+      C[name].clear();
+      for (const [k, v] of kept) C[name].set(k, v);
+    }
     try {
       localStorage.setItem(CACHE_KEY, JSON.stringify({
-        repos: [...this.repos], prs: [...this.prs], issuePrs: [...this.issuePrs], trees: [...this.trees],
-        statuses: [...this.statuses] }));
+        repos: [...C.repos], prs: [...C.prs], issuePrs: [...C.issuePrs], trees: [...C.trees],
+        statuses: [...C.statuses] }));
     } catch {}
   }
 
   // The Linear workspace for a repo's owner, from herdr-mods.json.
   slug(repo) {
-    return this.linear[repo.owner] ?? this.linear["*"] ?? null;
+    return C.linear[repo.owner] ?? C.linear["*"] ?? null;
   }
 
   block() {
     return props()?.block ?? "quick-links";
   }
 
+  // A pane header (the layout's pane header mod is quick-links): one per pane,
+  // its links for that pane's folder and branch. Otherwise the top-bar block.
+  header() {
+    return props()?.pane != null;
+  }
+
+  // Where the links show, from the layout option `links` (custom-herdr): pane
+  // headers, or the top bar. Layouts without the option get both.
+  shows() {
+    const where = layoutOptions().links;
+    return this.header() ? where !== "topbar" : where !== "headers";
+  }
+
   context() {
+    if (this.header()) {
+      const p = panes().find((p) => p.pane === props().pane);
+      if (!p?.cwd) return null;
+      const machine = spaces().find((s) => s.tabs?.some((t) => t.id === p.tab))?.machine ?? null;
+      return { cwd: p.cwd, branch: p.branch ?? null, machine };
+    }
     const f = focused();
     if (!f) return undefined; // an overlay or nothing: keep what's shown
     if (!f.cwd) return null;
@@ -202,11 +241,19 @@ export default class QuickLinks extends View {
   tick(cx) {
     // Window minimized, hidden or covered: no git or GitHub lookups until it's back.
     if (window()?.visible === false) return;
+    // A pane header with its links in the top bar: no lookups at all.
+    if (this.header() && !this.shows()) return this.apply([], cx);
     const ctx = this.context();
     if (ctx === undefined) return;
     const key = ctx ? `${ctx.machine ?? ""}|${ctx.cwd}|${ctx.branch ?? ""}` : "";
     const changed = shared(WT_CHANGED) ?? 0;
-    if (changed !== this.wtSeen) { this.wtSeen = changed; this.wtCounts.clear(); this.at = 0; }
+    if (changed !== this.wtSeen) { this.wtSeen = changed; C.wtCounts.clear(); this.at = 0; }
+    if (C.settingsGen !== this.settingsSeen) { this.settingsSeen = C.settingsGen; this.at = 0; }
+    // An agent in this folder finished a turn (it may have pushed or opened a
+    // PR): what was looked up before then is stale.
+    const mark = ctx && key === this.key ? this.agentChange(ctx) : null;
+    if (mark && this.agentMark && mark > this.agentMark) { this.staleBefore = mark; this.at = 0; }
+    this.agentMark = mark;
     const now = Date.now();
     if (key === this.key && now - this.at < REFRESH_MS) return;
     this.key = key;
@@ -217,19 +264,19 @@ export default class QuickLinks extends View {
     this.apply(this.build(ctx, ctx.branch), cx);
     cx.spawn(async (cx) => {
       const repoKey = this.repoKey(ctx);
-      if (!this.fresh(this.repos.get(repoKey), REPO_TTL)) await this.once(repoKey, () => this.lookupRepo(ctx, repoKey));
+      if (!this.fresh(C.repos.get(repoKey), REPO_TTL)) await this.once(repoKey, () => this.lookupRepo(ctx, repoKey));
       const branch = ctx.branch ?? await output("git", ["branch", "--show-current"], ctx, 5000);
       if (gen !== this.gen) return;
       this.apply(this.build(ctx, branch), cx);
       // The Worktree button's badge: how many linked worktrees the repo has.
-      if (!ctx.machine && this.repos.get(repoKey)?.value && !this.fresh(this.wtCounts.get(repoKey), WT_TTL)) {
+      if (!ctx.machine && C.repos.get(repoKey)?.value && !this.fresh(C.wtCounts.get(repoKey), WT_TTL)) {
         const out = await output("git", ["worktree", "list", "--porcelain"], ctx, 5000);
         if (gen !== this.gen) return;
         const n = out == null ? null : out.trim().split(/\n\n+/).slice(1).filter((b) => !/^(bare|prunable)/m.test(b)).length;
-        this.wtCounts.set(repoKey, { value: n, at: Date.now() });
+        C.wtCounts.set(repoKey, { value: n, at: Date.now() });
         this.apply(this.build(ctx, branch), cx);
       }
-      const repo = this.repos.get(repoKey)?.value;
+      const repo = C.repos.get(repoKey)?.value;
       if (!repo || !branch || BASE_BRANCHES.has(branch)) return;
       const linear = this.slug(repo) ? linearId(branch) : null;
       if (linear && this.wantStatus(linear)) {
@@ -239,7 +286,7 @@ export default class QuickLinks extends View {
         });
       }
       const prKey = this.prKey(ctx, repo, branch);
-      const known = this.prs.get(prKey);
+      const known = C.prs.get(prKey);
       if (!this.fresh(known, prTtl(known?.value))) await this.once(prKey, () => this.lookupPr(ctx, repo, branch, prKey));
       if (gen !== this.gen) return;
       // No PR for this branch here: look for open PRs that name its Linear
@@ -247,17 +294,17 @@ export default class QuickLinks extends View {
       // another repo, on another branch).
       const issue = this.slug(repo) ? linearId(branch) : null;
       const issueKey = issue ? this.issueKey(ctx, repo, issue) : null;
-      if (issueKey && !this.prs.get(prKey)?.value && !this.fresh(this.issuePrs.get(issueKey), ISSUE_TTL)) {
+      if (issueKey && !C.prs.get(prKey)?.value && !this.fresh(C.issuePrs.get(issueKey), ISSUE_TTL)) {
         this.apply(this.build(ctx, branch), cx);
         await this.once(issueKey, () => this.lookupIssuePrs(ctx, repo, issue, issueKey));
         if (gen !== this.gen) return;
       }
       // A merged PR on a worktree offers to clean it up: find out if it is one.
-      if (this.prs.get(prKey)?.value?.state === "MERGED" && !ctx.machine && !this.trees.has(this.repoKey(ctx))) {
+      if (C.prs.get(prKey)?.value?.state === "MERGED" && !ctx.machine && !C.trees.has(this.repoKey(ctx))) {
         const out = await output("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"], ctx, 5000);
         const [top, gitDir, common] = (out ?? "").split("\n");
-        this.trees.set(this.repoKey(ctx), { top, linked: Boolean(top) && gitDir !== common, at: Date.now() });
-        this.dirty = true;
+        C.trees.set(this.repoKey(ctx), { top, linked: Boolean(top) && gitDir !== common, at: Date.now() });
+        C.dirty = true;
         if (gen !== this.gen) return;
       }
       this.apply(this.build(ctx, branch), cx);
@@ -265,14 +312,22 @@ export default class QuickLinks extends View {
   }
 
   fresh(hit, ttl) {
-    return hit && Date.now() - hit.at < ttl;
+    return hit && Date.now() - hit.at < ttl && hit.at >= this.staleBefore;
+  }
+
+  // When an agent working in this folder last stopped (done, idle, or needs you).
+  agentChange(ctx) {
+    const cwd = new Map(panes().map((p) => [p.pane, p.cwd]));
+    let mark = 0;
+    for (const a of agents()) if (a.status !== "working" && a.since && cwd.get(a.pane) === ctx.cwd) mark = Math.max(mark, a.since);
+    return mark;
   }
 
   once(key, fn) {
-    if (!this.inflight.has(key)) {
-      this.inflight.set(key, fn().finally(() => this.inflight.delete(key)));
+    if (!C.inflight.has(key)) {
+      C.inflight.set(key, fn().finally(() => C.inflight.delete(key)));
     }
-    return this.inflight.get(key);
+    return C.inflight.get(key);
   }
 
   repoKey(ctx) {
@@ -285,8 +340,8 @@ export default class QuickLinks extends View {
 
   async lookupRepo(ctx, key) {
     const url = await output("git", ["remote", "get-url", "origin"], ctx, 5000);
-    this.repos.set(key, { value: url ? parseGitHub(url) : null, at: Date.now() });
-    this.dirty = true;
+    C.repos.set(key, { value: url ? parseGitHub(url) : null, at: Date.now() });
+    C.dirty = true;
   }
 
   issueKey(ctx, repo, issue) {
@@ -312,24 +367,24 @@ export default class QuickLinks extends View {
       return { number: p.number, url: p.url, state: "OPEN", isDraft: p.isDraft, title: p.title,
         repo: p.repository.nameWithOwner, statusCheckRollup: rollup };
     }));
-    this.issuePrs.set(key, { value, at: Date.now() });
-    this.dirty = true;
+    C.issuePrs.set(key, { value, at: Date.now() });
+    C.dirty = true;
   }
 
   // Ask Linear for an issue's status? Not while known to have no key (checked
   // again after a while), and only when the last answer is old.
   wantStatus(issue) {
-    if (Date.now() - this.noKeyAt < NO_KEY_TTL) return false;
-    return !this.fresh(this.statuses.get(issue), STATUS_TTL);
+    if (Date.now() - C.noKeyAt < NO_KEY_TTL) return false;
+    return !this.fresh(C.statuses.get(issue), STATUS_TTL);
   }
 
   async lookupStatus(issue) {
     try {
       const found = await issueStatus([issue]);
-      this.statuses.set(issue, { value: found[issue] ?? null, at: Date.now() });
-      this.dirty = true;
+      C.statuses.set(issue, { value: found[issue] ?? null, at: Date.now() });
+      C.dirty = true;
     } catch (e) {
-      if (e instanceof NoLinearKey) this.noKeyAt = Date.now();
+      if (e instanceof NoLinearKey) C.noKeyAt = Date.now();
     }
   }
 
@@ -338,8 +393,8 @@ export default class QuickLinks extends View {
       "--json", "number,url,state,isDraft,title,statusCheckRollup"], ctx, 15000);
     let value = null;
     try { value = out ? JSON.parse(out) : null; } catch { value = null; }
-    this.prs.set(key, { value, at: Date.now() });
-    this.dirty = true;
+    C.prs.set(key, { value, at: Date.now() });
+    C.dirty = true;
   }
 
   // The web links, then an editor button for the focused terminal's folder
@@ -349,8 +404,8 @@ export default class QuickLinks extends View {
   build(ctx, branch) {
     const web = this.webLinks(ctx, branch);
     if (ctx.machine) return web;
-    const worktree = web.length && this.installed["issue-worktree"] ? [{ id: "worktree", icon: "worktree", label: "Worktree", dialog: "issue-worktree", cwd: ctx.cwd, badge: this.wtCounts.get(this.repoKey(ctx))?.value ?? null, tip: "New worktree, or open an existing one" }] : [];
-    return [...web, ...worktree, { id: "editor", icon: "editor", label: this.editor, path: ctx.cwd, tip: `Open ${ctx.cwd} in ${this.editor}` }];
+    const worktree = web.length && C.installed["issue-worktree"] ? [{ id: "worktree", icon: "worktree", label: "Worktree", dialog: "issue-worktree", cwd: ctx.cwd, badge: C.wtCounts.get(this.repoKey(ctx))?.value ?? null, tip: "New worktree, or open an existing one" }] : [];
+    return [...web, ...worktree, { id: "editor", icon: "editor", label: C.editor, path: ctx.cwd, tip: `Open ${ctx.cwd} in ${C.editor}` }];
   }
 
   // The layout's side-panel slot `id` (a panel-body child): { has, on }.
@@ -381,7 +436,7 @@ export default class QuickLinks extends View {
 
   // Links from what's cached now (stale entries included: a refresh replaces them).
   webLinks(ctx, branch) {
-    const repo = this.repos.get(this.repoKey(ctx))?.value;
+    const repo = C.repos.get(this.repoKey(ctx))?.value;
     if (!repo) return [];
     const links = [{ id: "repo", icon: "github", label: repo.repo,
       url: `https://github.com/${repo.owner}/${repo.repo}`, tip: `${repo.owner}/${repo.repo}` }];
@@ -397,18 +452,18 @@ export default class QuickLinks extends View {
     };
     const slug = this.slug(repo);
     const issue = slug ? linearId(branch) : null;
-    const pr = BASE_BRANCHES.has(branch) ? null : this.prs.get(this.prKey(ctx, repo, branch))?.value;
+    const pr = BASE_BRANCHES.has(branch) ? null : C.prs.get(this.prKey(ctx, repo, branch))?.value;
     if (!pr?.url && issue && !BASE_BRANCHES.has(branch)) {
       const here = `${repo.owner}/${repo.repo}`;
-      for (const [i, p] of (this.issuePrs.get(this.issueKey(ctx, repo, issue))?.value ?? []).entries()) {
+      for (const [i, p] of (C.issuePrs.get(this.issueKey(ctx, repo, issue))?.value ?? []).entries()) {
         const short = p.repo === here ? "" : p.repo.split("/")[1];
         links.push(prLink(p, `pr-issue-${i}`, `${short}#${p.number}`, ` · ${p.repo}, found by ${issue}`));
       }
     }
     if (pr?.url) {
       links.push(prLink(pr, "pr", `#${pr.number}`));
-      const tree = pr.state === "MERGED" ? this.trees.get(this.repoKey(ctx)) : null;
-      if (tree?.linked && this.installed["issue-worktree"]) {
+      const tree = pr.state === "MERGED" ? C.trees.get(this.repoKey(ctx)) : null;
+      if (tree?.linked && C.installed["issue-worktree"]) {
         links.push({ id: "cleanup", icon: "worktree", label: "Merged · clean up", color: "ansi5", dialog: "issue-worktree",
           cwd: ctx.cwd, remove: tree.top, tip: "Remove this worktree, its local branch and its space" });
       }
@@ -417,7 +472,7 @@ export default class QuickLinks extends View {
     if (issue) {
       // With status: "WEB-140 · In Review", the logo in the status's color; an issue
       // moved to another team shows (and opens) its new ID.
-      const s = this.statuses.get(issue)?.value;
+      const s = C.statuses.get(issue)?.value;
       links.push(s
         ? { id: "linear", icon: "linear", label: `${s.id} · ${s.state}`, url: s.url, color: s.color ?? STATUS_COLOR[s.type] ?? "muted",
             tip: `${s.state}: ${s.title}${s.id !== issue ? ` (was ${issue})` : ""}` }
@@ -443,11 +498,16 @@ export default class QuickLinks extends View {
   }
 
   render() {
+    return this.header() ? this.renderHeader() : this.renderBar();
+  }
+
+  renderBar() {
     const t = theme();
     const stop = (_e, cx) => cx.stop_propagation();
     const wtOn = this.slot("worktrees").on;
-    const button = (l) => h_flex().id(`ql-${l.id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
-      .text_size(12).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+    const sheetRow = props()?.sheet === true;
+    const button = (l) => h_flex().id(`ql-${l.id}`).h(sheetRow ? 28 : 26).px(sheetRow ? 9 : 8).gap(sheetRow ? 6 : 5).flex_none().items_center().rounded(sheetRow ? 7 : 6)
+      .text_size(sheetRow ? 12.5 : 12).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
       .when(l.id === "worktree" && wtOn, (el) => el.bg(t.selected).text_color(t.foreground))
       .on_mouse_down("left", stop)
       .on_click(() => this.activate(l))
@@ -463,10 +523,10 @@ export default class QuickLinks extends View {
     // In a layout with a "prs" panel child it toggles that panel; otherwise,
     // with pr-inbox installed, it opens it as a dialog.
     const inLayout = Boolean(body?.children?.some((c) => c.id === "prs"));
-    const hasPrs = inLayout || this.installed["pr-inbox"];
+    const hasPrs = inLayout || C.installed["pr-inbox"];
     const prsOn = inLayout && panel && !panel.hidden && body.active === "prs";
     const waiting = shared("prinbox.review") ?? 0;
-    const prsButton = h_flex().id("ql-prs").h(26).px(8).gap(5).flex_none().items_center().rounded(6).text_size(12)
+    const prsButton = h_flex().id("ql-prs").h(sheetRow ? 28 : 26).px(sheetRow ? 9 : 8).gap(sheetRow ? 6 : 5).flex_none().items_center().rounded(sheetRow ? 7 : 6).text_size(sheetRow ? 12.5 : 12)
       .bg(prsOn ? t.selected : t.chrome).text_color(prsOn ? t.foreground : t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop)
       .on_click(() => {
@@ -477,15 +537,112 @@ export default class QuickLinks extends View {
       .tooltip(waiting ? `${waiting} PR${waiting === 1 ? "" : "s"} waiting on your review` : "Pull requests")
       .child(svg(icon("pr")).size(14)).child("PRs")
       .when(waiting > 0, (el) => el.child(div().px(5).rounded(8).text_size(10.5).bg(t.accent).text_color(t.background).child(String(waiting))));
-    // PRs and Worktree together, then the focused branch's links, the editor last.
-    const tools = this.links.filter((l) => l.id === "worktree"), web = this.links.filter((l) => l.id !== "worktree");
-    return h_flex().id("root").size_full().items_center().justify_end().pr(10)
-      .bg(t.chrome).border_b(1).border_color(t.border)
-      .child(h_flex().id("ql-content").flex_none().h_full().gap(3).items_center()
+    // PRs and Worktree together, then the focused branch's links, the editor last
+    // (unless the layout puts those in the pane headers).
+    const tools = this.links.filter((l) => l.id === "worktree");
+    const web = this.shows() ? this.links.filter((l) => l.id !== "worktree") : [];
+    // sheet: beside Herdr 0.1.19's sheet tabs, aligned with their Files and
+    // Changes buttons (35px tab strip at the bottom of the row), no line under.
+    const sheet = props()?.sheet === true;
+    return h_flex().id("root").size_full().justify_end().pr(sheet ? 4 : 10).bg(t.chrome)
+      .when(sheet, (el) => el.items_end())
+      .when(!sheet, (el) => el.items_center().border_b(1).border_color(t.border))
+      .child(h_flex().id("ql-content").flex_none().when(sheet, (el) => el.h(35)).when(!sheet, (el) => el.h_full()).gap(3).items_center()
         .on_size_change((size) => this.fit(size.width))
         .when(hasPrs, (el) => el.child(prsButton))
         .children(tools.map(button))
         .when(web.length > 0 && (hasPrs || tools.length > 0), (el) => el.child(div().w(1).h(16).mx(4).bg(t.border)))
         .children(web.map(button)));
   }
+
+  // A pane header: Herdr's sheet-pane header (program icon, name, folder ·
+  // branch, agent status, split/zoom/close on hover) plus this pane's links as
+  // chips: repo, PR with its CI dot, "Merged · clean up", the Linear issue,
+  // the editor. Chips drop as the pane narrows, the PR last.
+  renderHeader() {
+    const pane = props()?.pane;
+    const all = panes();
+    const p = all.find((p) => p.pane === pane);
+    if (!p) return div();
+    const base = theme();
+    const background = p.program_background;
+    const t = background ? programInk(base, background) : base;
+    const title = p.title && p.title !== p.terminal && !/^t\d+$/.test(p.title) ? p.title : null;
+    const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || title || p.program?.name || "terminal";
+    const pic = programIcon(p.program, 14, p.focused ? t.foreground : t.dim);
+    const st = p.status;
+    const w = this.width;
+    const keep = (l) => w >= 620 ? true
+      : w >= 460 ? l.id !== "repo" && l.id !== "editor"
+      : w >= 340 ? l.id === "pr" || l.id.startsWith("pr-issue-") || l.id === "cleanup"
+      : false;
+    const chips = this.links.filter((l) => l.id !== "worktree").filter(keep);
+    const iconOnly = (l) => l.id === "repo" || l.id === "editor";
+    const chip = (l) => h_flex().id(`qh-${pane}-${l.id}`).h(22).px(iconOnly(l) ? 5 : 7).gap(5).flex_none().items_center().rounded(6)
+      .text_size(11.5).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); this.activate(l); })
+      .tooltip(l.tip)
+      .child(svg(icon(l.icon)).size(13).text_color(!l.color || background ? t.muted : l.color.startsWith("#") ? l.color : t[l.color]))
+      .when(!iconOnly(l), (el) => el.child(div().max_w(170).truncate().child(l.label)))
+      .when(Boolean(l.dot), (el) => el.child(div().size(6).rounded(3).flex_none().bg(base[l.dot])));
+    const button = (id, glyph, command, args) => div().id(id).p(3).rounded(4).text_color(t.dim)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click((_e, cx) => { cx.stop_propagation(); run(command, args); })
+      .child(svg(`mods/pane/${glyph}.svg`).size(14));
+    return h_flex().id(`pane-head-${pane}`).size_full().px(14).gap(8).items_center()
+      .when(!background, (el) => el.bg(t.background))
+      .text_size(12.5)
+      .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) > 1) { this.width = size.width; cx.notify(); } })
+      .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
+      .on_click(() => run("pane.focus", { pane }))
+      .when(Boolean(pic), (el) => el.child(div().flex_none().opacity(p.focused || background ? 1 : 0.6).child(pic)))
+      .child(div().flex_none().truncate().max_w(260).font_medium().text_color(p.focused ? t.foreground : t.muted).child(name))
+      .when(p.zoomed, (el) => el.child(h_flex().id(`ph-zoomed-${pane}`).flex_none().h(20).px(7).gap(5).items_center().rounded(6)
+        .bg(t.accent + "24").text_size(11).font_medium().text_color(t.accent).cursor_pointer()
+        .hover((s) => s.bg(t.accent + "38")).tooltip("Show all panes")
+        .on_click((_e, cx) => { cx.stop_propagation(); run("pane.zoom", { pane }); })
+        .child(svg("mods/pane/unzoom.svg").size(12))
+        .child(`Zoomed · ${all.filter((o) => o.tab === p.tab).length} panes`)))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(p.branch ? `${tilde(p.cwd)} · ${p.branch}` : tilde(p.cwd)))
+      .when(st === "working", (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+      .when(st === "blocked", (el) => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
+      .when(st === "done", (el) => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
+      .when(chips.length > 0, (el) => el.child(h_flex().flex_none().gap(2).items_center().children(chips.map(chip))))
+      .when(this.hovered, (el) => el
+        .child(button(`ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
+        .child(button(`ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
+        .child(button(`ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }))
+        .child(button(`ph-x-${pane}`, "close", "pane.close", { pane })));
+  }
+}
+
+// From Herdr's sheet-pane (0.1.20): the program's icon, ~ for home, and text
+// colors that read on a full-screen program's own background.
+function programIcon(p, size, color) {
+  if (!p?.icon) return null;
+  return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
+}
+
+function tilde(cwd) {
+  if (!cwd) return "";
+  const h = home();
+  return cwd === h ? "~" : cwd.startsWith(h + "/") ? "~" + cwd.slice(h.length) : cwd;
+}
+
+function programInk(theme, background) {
+  const rgb = [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16));
+  const linear = (channel) => {
+    const srgb = channel / 255;
+    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  };
+  const light = 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+  const ink = (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) ? 0 : 255;
+  const mix = (weight) => "#" + rgb.map((channel) =>
+    Math.round(channel + (ink - channel) * weight).toString(16).padStart(2, "0")).join("");
+  const foreground = mix(1);
+  return {
+    ...theme, foreground, muted: foreground, dim: mix(0.78), hover: mix(0.12),
+    accent: foreground, working: foreground, blocked: foreground, done: foreground,
+  };
 }

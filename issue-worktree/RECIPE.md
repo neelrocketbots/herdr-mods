@@ -113,6 +113,14 @@ with its pull request and CI, an open-in-editor button, rename and remove.
   `git branch -m`, and with the box checked `git worktree move`, closing the
   space before the move and opening a new one after.
 - After a rename or remove, the list and PRs reload. Esc closes.
+- Agent status (panel rows): the most urgent agent (needs you, then working,
+  then done; idle ones skipped) whose pane's folder is inside the worktree and
+  not inside a deeper one, from `agents()` and `panes()`; local spaces only.
+  Line two starts with an 11px spinner (working) or 6px dot (`blocked`,
+  `done`) and "<program> working · 6m", the time from the agent's `since`.
+  Clicking it runs `pane.focus` on the agent's pane.
+- `props.bare` (sheet layouts): no rounded frame or border, a 32px header with
+  12.5px text and a medium-weight title, no line under it.
 
 ## Built from
 

@@ -6,6 +6,10 @@ instead of 26. Everything else works exactly as Herdr's own list.
 
 ![The sidebar with compact Spaces and Agents lists](screenshot.png)
 
+For layouts on Herdr's older look (`spaces` and `agents` blocks, before
+0.1.19). Herdr's sheet look draws its sidebar with `sheet-side` instead, and
+`custom-herdr` uses that now.
+
 ## Install
 
 ```sh

@@ -56,6 +56,8 @@ layouts without that slot.
   opens the browser.
 - On first start it adds `"prs"` to `shared("workspace.panels")`, so Herdr's tab
   bar keeps this panel per space like Files and Changes.
+- `props.bare` (sheet layouts): no rounded frame or border, a 32px header with
+  12.5px text and a medium-weight title, no line under it.
 
 ## Built from
 

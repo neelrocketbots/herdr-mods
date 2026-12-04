@@ -9,6 +9,8 @@ layouts without that slot.
 ## What it does
 
 - Two tabs: **Needs your review** and **Yours**, newest activity first.
+- As a side panel in Herdr 0.1.19's sheet, give its block `{ "bare": true }`:
+  no frame of its own and a 32px header, like Herdr's Files and Changes.
 - Each row: title, `repo#number`, author (review tab), `draft`, `approved`,
   `changes requested`, `conflicts` or `ready to merge`, a CI dot, `space` when
   you have a space on that branch, and its age.

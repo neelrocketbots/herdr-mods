@@ -176,10 +176,15 @@ export default class PrInbox extends View {
       .child(label).when(n !== null, (el) => el.child(div().text_size(11).text_color(t.dim).child(String(n))));
     const list = d ? (this.tab === "review" ? d.review : d.mine) : [];
     const rows = d ? this.section(list, t, this.tab === "mine") : [];
-    return v_flex().id("pr-inbox").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border)
+    // bare: embedded in a layout's sheet (Herdr 0.1.19+), no frame of its own, a 32px header.
+    const bare = props()?.bare === true;
+    return v_flex().id("pr-inbox").size_full().min_h(0).overflow_hidden()
+      .when(!bare, (el) => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .text_color(t.foreground).text_size(13)
-      .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
-        .child(div().font_semibold().child("Pull requests"))
+      .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
+        .when(bare, (el) => el.text_size(12.5))
+        .when(!bare, (el) => el.border_b(1).border_color(t.border))
+        .child((bare ? div().font_medium() : div().font_semibold()).child("Pull requests"))
         .child(div().flex_1())
         .child(div().text_size(11).text_color(t.dim).child(this.loading ? "refreshing…" : this.at ? `updated ${ago(new Date(this.at).toISOString())} ago` : ""))
         .child(div().id("pr-refresh").px(6).py(1).rounded(5).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))

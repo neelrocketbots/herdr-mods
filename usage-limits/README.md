@@ -19,6 +19,9 @@ It works on its own, with nothing from your status line.
   times, and how old the numbers are.
 - **Collapse**: the chevron by "Usage" folds it to just the bars, one line per
   account. It remembers which.
+- **Slim** (layout option `usage` = `slim`, Settings › Look › Usage limits in
+  `custom-herdr`): no heading, one line per account with each limit's label,
+  bar and %.
 - Both are checked every 5 minutes (Codex's numbers change only while Codex
   works), and not while the Herdr window is minimized, hidden or covered: they
   catch up when it's back. The last numbers are kept on disk, so rows show at once after a restart.
