@@ -1,28 +1,25 @@
-# pr-inbox
+# pr-inbox (GitHub panel)
 
-Your open pull requests across every repo, in one list: the ones waiting on your
-review, and your own. A side panel next to Files and Changes, or a dialog in
-layouts without that slot.
+GitHub in a side panel, across every repo. Read only: it opens GitHub pages and
+changes nothing there. The top bar's **GitHub** button toggles it and counts
+what needs you.
 
-![The Pull requests panel on the Yours tab: four PRs with ready to merge, draft, changes requested and conflicts, CI dots and ages](screenshot.png)
+![The GitHub panel on PRs › Needs you](screenshot.png)
 
-## What it does
+## Tabs
 
-- Two tabs: **Needs your review** and **Yours**, newest activity first.
-- As a side panel in Herdr 0.1.19's sheet, give its block `{ "bare": true }`:
-  no frame of its own and a 32px header, like Herdr's Files and Changes.
-- Each row: title, `repo#number`, author (review tab), `draft`, `approved`,
-  `changes requested`, `conflicts` or `ready to merge`, a CI dot, `space` when
-  you have a space on that branch, and its age.
-- **Click**: go to your space for that branch, else open it on GitHub. **↗** always
-  opens GitHub. **↻** refreshes.
-- Bots (dependabot, github-actions, ...) and PRs idle for 30+ days fold into rows
-  of their own.
-- Refreshes every 3 minutes while shown, every 10 while hidden (for the count on
-  `quick-links`' PRs button), and when you open it with data over a minute old.
-  Nothing while the Herdr window is minimized, hidden or covered; it catches up
-  when the window is back.
-  The last result is kept on disk.
+- **PRs**
+  - *Needs you*: your PRs with failing CI, changes requested, open threads,
+    conflicts or ready to merge; then review requests.
+  - *Review*: requests with size, re-review and team.
+  - *Mine*: all your open PRs.
+- **Issues**: *Assigned*, *Mentioned*, *Created*, with labels and closing PRs.
+- **Actions**
+  - *Runs*: runs on your PRs, failing first with the failed check.
+  - *Alerts*: Dependabot alerts in your PRs' repos, by severity.
+
+Click a PR to go to its branch's space, else GitHub. Bots and anything idle
+30+ days fold away. ⌘⇧P has an entry per tab.
 
 ## Install
 
@@ -30,14 +27,10 @@ layouts without that slot.
 sh install.sh pr-inbox
 ```
 
-Or ask your Herdr agent to add this folder. Open it with **⌘⌥P** (from
-`keys.json`), `quick-links`' PRs button, or `mod.open:pr-inbox`. As a side panel,
-add a child `{ "id": "prs", "type": "block", "content": { "mod": "pr-inbox" } }`
-to the layout's `panel-body` stack (`custom-herdr` has it).
+Open with **⌘⌥P**, the GitHub button, or as a side panel: a `panel-body` child
+`{ "id": "prs", "type": "block", "content": { "mod": "pr-inbox", "props": { "bare": true } } }`.
 
-## What it runs
+Runs `gh api graphql` with your `gh` login, every 3 minutes while shown and
+10 while hidden.
 
-One `gh api graphql` search (GitHub, with `gh`'s login) per refresh; `open` for
-links. No files outside its own.
-
-How it's built: [RECIPE.md](RECIPE.md). Part of [herdr-mods](../README.md).
+How it's built: [RECIPE.md](RECIPE.md).

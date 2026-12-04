@@ -17,13 +17,16 @@ pane's links as chips.
   corners and 3px apart. Each has a 14px icon and a 12px `muted` label of at
   most 160px, truncated. Hovering turns the background `hover` and the label
   `foreground`.
-- **PRs**: the `pr` icon and "PRs". It shows when the layout has a `prs` child
-  in its `panel-body` stack, or when the pr-inbox mod is installed. Its
-  background is `selected` while that panel is showing, otherwise `chrome`.
-  When PRs wait on your review it carries a count pill: 10.5px text, `accent`
-  background, `background` text, 8px corners.
+- **GitHub**: the `github` icon and "GitHub". It shows when the layout has a
+  `prs` child in its `panel-body` stack, or when the pr-inbox mod is
+  installed. Its background is `selected` while that panel is showing,
+  otherwise `chrome`. When PRs need you it carries a count pill
+  (`shared("github.needs")`, else the older `prinbox.review`): 10.5px text,
+  `accent` background, `background` text, 8px corners.
+- **Linear** (linear-panel installed or a `linear` slot): the Linear icon,
+  "Linear" and a pill with `shared("linear.unread")`; toggles that panel.
 - **Worktree** (in a GitHub repo, with issue-worktree installed): the worktree
-  icon and "Worktree", beside PRs.
+  icon and "Worktree", beside GitHub and Linear.
 - A 1px by 16px `border` divider (only when there are links after it), then the links:
   1. **Repo**: the GitHub icon and the repo name, e.g. `web-app`.
   2. **PR**: the PR icon tinted by state (open `ansi2`, merged `ansi5`, closed

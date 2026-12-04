@@ -571,7 +571,8 @@ export default class QuickLinks extends View {
     const inLayout = Boolean(body?.children?.some((c) => c.id === "prs"));
     const hasPrs = inLayout || C.installed["pr-inbox"];
     const prsOn = inLayout && panel && !panel.hidden && body.active === "prs";
-    const waiting = shared("prinbox.review") ?? 0;
+    // github.needs: the GitHub panel's Needs-you count (prinbox.review from older pr-inbox).
+    const waiting = shared("github.needs") ?? shared("prinbox.review") ?? 0;
     const prsButton = h_flex().id("ql-prs").h(sheetRow ? 28 : 26).px(sheetRow ? 9 : 8).gap(sheetRow ? 6 : 5).flex_none().items_center().rounded(sheetRow ? 7 : 6).text_size(sheetRow ? 12.5 : 12)
       .bg(prsOn ? t.selected : t.chrome).text_color(prsOn ? t.foreground : t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop)
@@ -580,8 +581,8 @@ export default class QuickLinks extends View {
         else if (prsOn) run("layout.hide", { id: "panel" });
         else { run("layout.select", { stack: "panel-body", child: "prs" }); run("layout.show", { id: "panel" }); }
       })
-      .tooltip(waiting ? `${waiting} PR${waiting === 1 ? "" : "s"} waiting on your review` : "Pull requests")
-      .child(svg(icon("pr")).size(14)).child("PRs")
+      .tooltip(waiting ? `${waiting} PR${waiting === 1 ? "" : "s"} need${waiting === 1 ? "s" : ""} you (yours to act on, reviews asked)` : "GitHub: PRs, issues, Actions")
+      .child(svg(icon("github")).size(14)).child("GitHub")
       .when(waiting > 0, (el) => el.child(div().px(5).rounded(8).text_size(10.5).bg(t.accent).text_color(t.background).child(String(waiting))));
     // Linear: toggles the linear-panel panel (slot "linear"), else opens it as
     // a dialog; the badge is its unread notifications (shared("linear.unread")).
