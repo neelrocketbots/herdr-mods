@@ -1,0 +1,26 @@
+{
+  "place": "none",
+  "title": "Linear",
+  "overlay": {
+    "kind": "dialog",
+    "width": 480,
+    "height": 0.8
+  },
+  "palette": [
+    {
+      "title": "Custom: Linear \u00b7 my issues",
+      "command": "linear-panel.mine",
+      "words": "linear issues assigned"
+    },
+    {
+      "title": "Custom: Linear \u00b7 this branch's project",
+      "command": "linear-panel.project",
+      "words": "linear project flight"
+    },
+    {
+      "title": "Custom: Linear \u00b7 notifications",
+      "command": "linear-panel.inbox",
+      "words": "linear inbox notifications mentions"
+    }
+  ]
+}

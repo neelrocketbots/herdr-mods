@@ -73,10 +73,10 @@ Clone Herdr's `main` (`layout.clone`), then:
   true }`, px 0, `window_drag`).
 - `main` block: `pane.header.content` → `{ mod: "quick-links" }`, `veil: 0.4`.
 - `panel-body`: `files` → files-md, `changes` → changes-editor (both keep
-  `bare: true`), then add `prs` (pr-inbox) and `worktrees` (issue-worktree),
-  both `{ bare: true }`.
+  `bare: true`), then add `prs` (pr-inbox), `worktrees` (issue-worktree) and
+  `linear` (linear-panel), all `{ bare: true }`.
 - Mods: `quick-links`, `issue-worktree`, `pr-inbox`, `files-md`,
-  `changes-editor`, `usage-limits` (in `mods/`), plus Herdr's shipped
+  `changes-editor`, `usage-limits`, `linear-panel` (in `mods/`), plus Herdr's shipped
   `sheet-side`, `sheet-tabs`, `pane` (header icons) and `workspace-chrome`
   (icons).
 - `keys.json`: `cmd-alt-n` → `mod.open:issue-worktree`, `cmd-alt-p` →
@@ -86,7 +86,7 @@ Clone Herdr's `main` (`layout.clone`), then:
 
 ## Watch out
 
-- The panel's child ids must stay `files`, `changes`, `prs` and `worktrees`:
+- The panel's child ids must stay `files`, `changes`, `prs`, `worktrees` and `linear`:
   Herdr's sheet tabs and quick-links select the stack children by these ids.
 - Never set `hidden` on the quick-links block. A mod only starts once its block
   shows, and a hidden block is remembered across restarts. It sits at px 0 and

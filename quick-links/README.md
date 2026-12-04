@@ -11,12 +11,13 @@ pane header mod it puts each pane's own links in its header instead.
 | Button | When | Click |
 | --- | --- | --- |
 | **PRs** `3` | `pr-inbox` is installed | opens the PR inbox; the count is PRs waiting on your review |
+| **Linear** `2` | `linear-panel` is installed | toggles the Linear panel; the count is unread Linear notifications |
 | repo | the folder has a GitHub `origin` | opens the repo |
 | `#482` + CI dot | the branch has a PR | opens the PR; while CI fails, the failing run |
 | `ui#91` | no PR here, but an open PR in another repo of the org names the branch's Linear issue | opens that PR |
 | `WEB-128` | the branch names a Linear issue and the owner is mapped in settings | opens the issue |
-| `WEB-128 · In Review`, logo in the status color | the same, with a Linear API key in the Keychain | opens the issue |
-| `Voice: Routing Fallback & …`, logo in the status color | the branch starts with a `linearProjectPrefixes` prefix (`flight/<slug>`) and a Linear project's URL ends in that slug; needs the API key | opens the project |
+| `WEB-128 · In Review`, logo in the status color | the same, with a Linear API key in the Keychain | opens the issue; `!!`/`!` for urgent/high priority and `overdue`/`due 6 Dec` follow it; the tooltip adds title, assignee, priority, due date, cycle and project |
+| `Voice: Routing Fallback & …` `42%`, logo in the status color | the branch starts with a `linearProjectPrefixes` prefix (`flight/<slug>`) and a Linear project's URL ends in that slug; needs the API key | opens the project |
 | **Merged · clean up** | the PR merged and you're in a worktree (needs `issue-worktree`) | opens the worktrees panel (or dialog) on its Remove |
 | **Worktree** | in a GitHub repo (needs `issue-worktree`) | toggles the worktrees panel (dialog in layouts without one); badge = the repo's worktree count |
 | editor | always, for local folders | opens the folder in your editor |

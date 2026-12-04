@@ -34,11 +34,14 @@ import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
 import { exec, run, props, closeOverlay, theme, checking, focused, spaces, panes, agents, home, notify, shared, setShared, layout } from "herdr";
 import { ciSummary, CI_COLOR, CI_WORD } from "./ci.js";
 import { openInEditor, editorName, readSettings } from "./editor.js";
-import { linearId, issueStatus, projectSlug, projectStatus, STATUS_COLOR } from "./linear.js";
+import { linearId, issueStatus, projectSlug, projectStatus, describe, STATUS_COLOR } from "./linear.js";
 
 const BASE = { remote: "origin", branch: "master" };
 const LIST_MAX = 320; // px of worktree list before it scrolls (dialog)
 const REMOVE_KEY = "issue-worktree.remove"; // panel: a worktree path whose Remove to open
+// Panel: { name } to create (or open) the worktree <name>, or { path } to open
+// an existing one, handed over by another mod (the Linear panel's "worktree").
+const CREATE_KEY = "issue-worktree.create";
 const find = (n, id) => !n || typeof n !== "object" ? null : n.id === id ? n : (n.children ?? []).reduce((f, c) => f ?? find(c, id), null);
 // One part of a name, safe as both a folder and a branch name part.
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -281,6 +284,12 @@ export default class IssueWorktree extends View {
       const want = shared(REMOVE_KEY);
       const target = want && this.list?.find((c) => c.path === want);
       if (target) { setShared(REMOVE_KEY, null); this.askRemove(target, cx); }
+      const make = shared(CREATE_KEY);
+      if (make && !this.busy && this.repo && this.followed === cwd) {
+        setShared(CREATE_KEY, null);
+        if (make.path) this.open(make.path);
+        else if (make.name) { this.issueInput.set_value(make.name); this.issue = make.name; this.create(cx); }
+      }
     }
     this.onScreen = shown;
   }
@@ -554,7 +563,10 @@ export default class IssueWorktree extends View {
         .when(working, (el) => el.opacity(0.7))
         .on_click(() => this.open(c.path))
         .child(h_flex().gap(6).items_center()
-          .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(label))
+          // The folder, then its Linear issue's (or project's) title, dim.
+          .child(h_flex().flex_1().min_w(0).gap(6).items_center()
+            .child(div().flex_none().max_w(200).truncate().text_color(t.foreground).child(label))
+            .when(Boolean(c.status?.title) && c.status.title !== label, (el) => el.child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(c.status.title))))
           .when(Boolean(pr), (el) => el.child(h_flex().id(`iw-pr-${i}`).flex_none().gap(4).items_center().px(5).py(1).rounded(5)
             .text_size(11).text_color(pr.isDraft ? t.dim : t[PR_COLOR[pr.state]] ?? t.muted).cursor_pointer().hover((s) => s.bg(t.raised))
             .tooltip(`${pr.title}${ci ? ` · ${CI_WORD[ci.state]}` : ""}`)
@@ -563,10 +575,11 @@ export default class IssueWorktree extends View {
             .when(Boolean(ci), (el) => el.child(div().size(6).rounded(3).bg(t[CI_COLOR[ci.state]])))))
           .when(Boolean(c.status), (el) => el.child(h_flex().id(`iw-st-${i}`).flex_none().gap(4).items_center().px(5).py(1).rounded(5)
             .text_size(11).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.raised).text_color(t.foreground))
-            .tooltip(c.project && !c.issue ? `Linear project · ${c.status.state}: ${c.status.title}` : `${c.status.id}: ${c.status.title}${c.status.id !== c.issue ? ` (was ${c.issue})` : ""}`)
+            .tooltip(`${describe(c.status).tip}${c.issue && c.status.id !== c.issue ? `\n(was ${c.issue})` : ""}`)
             .on_click((_e, cx) => { cx.stop_propagation(); exec("open", [c.status.url]).catch(() => {}); })
             .child(svg("mods/issue-worktree/linear.svg").size(12).text_color(c.status.color ?? t[STATUS_COLOR[c.status.type] ?? "muted"]))
-            .child(c.status.state)))
+            .child(c.status.state)
+            .when(Boolean(describe(c.status).note), (el) => el.child(div().text_color(t[describe(c.status).noteColor] ?? t.dim).child(describe(c.status).note)))))
           .when(c.locked != null, (el) => el.child(div().id(`iw-lock-${i}`).flex_none().text_size(11).text_color(t.blocked)
             .tooltip(c.locked ? `Locked: ${c.locked}` : "Locked (git worktree lock)").child("locked")))
           .when(Boolean(there), (el) => el.child(div().flex_none().text_size(11).text_color(t.accent).child("open")))
