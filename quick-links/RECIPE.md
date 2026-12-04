@@ -154,8 +154,9 @@ pane's links as chips.
   `theme`, `window`, `checking`, `props`.
 - Programs: `git`, `gh` (signed in), `open` (macOS), `xdg-open` (Linux) or
   `cmd /c start` (Windows) for links, and the editor's CLI or `open -a`.
-- Files: `ci.js` (CI summary), `editor.js` (settings plus opening in the
-  editor), and the icons `github`, `pr`, `linear`, `worktree` and `editor`,
+- Files: `ci.js` (CI summary, PR state, GitHub remotes), `editor.js`
+  (settings plus opening in the editor), `core.js` (the shared core: side-panel
+  slots, caching, opening links, chips), and the icons `github`, `pr`, `linear`, `worktree` and `editor`,
   as `.svg` strokes tinted with the text color.
 - Cache: `localStorage` key `quick-links.cache.v1` holds the repo, PR,
   cross-repo PR and worktree lookups. It's written at most every 15s, only when
@@ -168,8 +169,9 @@ pane's links as chips.
 - `setShared` re-renders every mod, so write the editor name only when it
   changes.
 - Mods can't import from another mod's folder, so `editor.js` (also in
-  issue-worktree, files-md and changes-editor) and `ci.js` (also in
-  issue-worktree) are copied and must stay identical.
+  issue-worktree, files-md and changes-editor), `ci.js` (also in
+  issue-worktree) and `core.js` (also in issue-worktree, pr-inbox,
+  linear-panel and usage-limits) are copied and must stay identical.
 - GitHub's PR search is fuzzy: `WEB-14` matches `WEB-140`. Check the ID again
   with a word boundary.
 - Show cached links first and refresh behind them. Use a generation counter so

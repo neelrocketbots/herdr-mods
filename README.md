@@ -113,8 +113,9 @@ sh scripts/check.sh           # what CI runs
 sh docs/mockups/render.sh     # screenshots and cards
 ```
 
-Shared helpers (`editor.js`, `ci.js`, `linear.js`) are copied per mod and must
-stay identical.
+Shared helpers (`editor.js`, `ci.js`, `linear.js`, `core.js`, `browser.js`,
+`app-icon.js`) are copied per mod and must stay identical (`scripts/check.sh`
+checks).
 
 ## License
 

@@ -55,7 +55,7 @@ focused branch belongs to, and your Linear notifications.
   or a dialog (`mod.open`, mod.json `overlay`).
 - herdr: `exec`, `run`, `theme`, `spaces`, `panes`, `focused`, `shared`,
   `setShared`, `checking`, `layout`, `props`, `window`, `nextCommand`.
-- Files: `linear.js` and `editor.js` (identical copies of quick-links'),
+- Files: `linear.js`, `editor.js` and `core.js` (identical copies of quick-links'),
   `linear.svg`.
 
 ## Watch out
