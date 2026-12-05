@@ -331,6 +331,10 @@ export default class QuickLinks extends View {
     if (seen !== this.gitSeen) { this.gitSeen = seen; if (this.header() ? this.shows() : true) cx.notify(); }
     const hit = C.git.get(k);
     if (hit && Date.now() - hit.at < GIT_MS) return;
+    // One task per lookup: every copy ticks every 300 ms, and a slow git would
+    // otherwise pile up waiting tasks until Herdr's 1024-task limit. The other
+    // copies pick up the result through gitSeen above on their next tick.
+    if (C.inflight.has(`git|${k}`)) return;
     cx.spawn(async (cx) => {
       await this.once(`git|${k}`, async () => {
         const out = await output("git", ["status", "--porcelain=v2", "--branch"], ctx, 5000);
