@@ -75,6 +75,8 @@ shown as a small gauge with its reset time, like a Claude Code status line.
 - herdr: `exec`, `home`, `theme`, `run` (`layout.resize`), `props`,
   `checking`, `knownAgents` (icons); gpui-kit `svg`, `image`.
 - Programs: `sh`, `security`, `plutil`, `shasum`, `curl`, `find`, `grep`, `stat`.
+- Files: `core.js` (caching, pausing while the window is hidden; an identical
+  copy of quick-links').
 
 ## Watch out
 

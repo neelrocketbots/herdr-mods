@@ -24,6 +24,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, home, theme, run, props, checking, knownAgents, window, layoutOptions } from "herdr";
+import { loadJSON, saveJSON, paused, resumeDue } from "./core.js";
 
 const CODEX_DIR = ".codex/sessions"; // under home
 const POLL_MS = 5 * 60_000;
@@ -149,8 +150,8 @@ export default class UsageLimits extends View {
     this.icons = {};    // "claude" / "codex" -> program (icon, tint, color)
     this.px = 0;
     this.collapsed = false;
-    try { this.collapsed = localStorage.getItem(COLLAPSED_KEY) === "1"; } catch {}
-    try { this.rows = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "{}") ?? {}; } catch {}
+    this.collapsed = loadJSON(COLLAPSED_KEY) === 1; // stored "1" / "0"
+    this.rows = loadJSON(CACHE_KEY, {});
     if (checking()) return;
     cx.spawn(async (cx) => {
       for (const p of await knownAgents().catch(() => [])) if (p.key === "claude" || p.key === "codex") this.icons[p.key] = p;
@@ -164,14 +165,13 @@ export default class UsageLimits extends View {
   set(row, cx) {
     if (JSON.stringify(this.rows[row.key]) === JSON.stringify(row)) return;
     this.rows[row.key] = row;
-    try { localStorage.setItem(CACHE_KEY, JSON.stringify(this.rows)); } catch {}
+    saveJSON(CACHE_KEY, this.rows);
     cx.notify();
   }
 
   // Window minimized, hidden or covered: skip, and poll once it's back (render).
   poll(cx) {
-    if (window()?.visible === false) { this.missed = true; return; }
-    this.missed = false;
+    if (paused(this)) return;
     this.pollClaude(cx);
     this.pollCodex(cx);
   }
@@ -221,7 +221,7 @@ export default class UsageLimits extends View {
 
   toggle(cx) {
     this.collapsed = !this.collapsed;
-    try { localStorage.setItem(COLLAPSED_KEY, this.collapsed ? "1" : "0"); } catch {}
+    saveJSON(COLLAPSED_KEY, this.collapsed ? 1 : 0);
     cx.notify();
   }
 
@@ -233,7 +233,7 @@ export default class UsageLimits extends View {
   }
 
   render(cx) {
-    if (this.missed && window()?.visible) this.poll(cx);
+    if (resumeDue(this)) this.poll(cx);
     const t = theme();
     const now = Date.now();
     const live = (l) => (l.resets && l.resets <= now ? { ...l, pct: 0 } : l);

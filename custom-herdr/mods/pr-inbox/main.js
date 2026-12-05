@@ -21,8 +21,10 @@
 // Publishes the Needs-you count as shared("github.needs") for the top bar.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Scrollbar } from "gpui-base";
-import { exec, run, theme, spaces, shared, setShared, checking, layout, props, window, nextCommand } from "herdr";
+import { h_flex } from "gpui-base";
+import { exec, run, theme, spaces, checking, props, nextCommand } from "herdr";
+import { panelSlot, showPanel, registerPanel, openUrl, ago, loadJSON, saveJSON, setSharedIfChanged, paused, resumeDue,
+  panelFrame, panelHeader, panelTitle, refreshControls, scrollList, foldHeader, row } from "./core.js";
 
 const PR_FIELDS = `number title url isDraft updatedAt headRefName reviewDecision mergeable additions deletions
   repository { nameWithOwner } author { login }`;
@@ -74,10 +76,6 @@ const SUBS = { prs: [["needs", "Needs you"], ["review", "Review"], ["mine", "Min
   actions: [["runs", "Runs"], ["alerts", "Alerts"]] };
 const FAILED = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE"]);
 
-const ago = (iso) => {
-  const d = (Date.now() - Date.parse(iso)) / 1000;
-  return d < 3600 ? `${Math.max(1, Math.round(d / 60))}m` : d < 86400 ? `${Math.round(d / 3600)}h` : d < 86400 * 60 ? `${Math.round(d / 86400)}d` : `${Math.round(d / 86400 / 30)}mo`;
-};
 const short = (repo) => repo.split("/")[1];
 
 // GitHub's answers -> plain rows.
@@ -142,14 +140,11 @@ export default class GitHubPanel extends View {
     this.expanded = new Set();
     this.shown = false;
     if (checking()) return;
-    const panels = shared("workspace.panels") ?? ["files", "changes"];
-    if (!panels.includes("prs")) setShared("workspace.panels", [...panels, "prs"]);
-    try {
-      const c = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "null");
-      if (c?.data) { this.data = c.data; this.at = c.at; this.alerts = c.alerts ?? null; }
-      const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null");
-      if (v?.parent && SUBS[v.parent]) this.view = { parent: v.parent, sub: { ...this.view.sub, ...v.sub } };
-    } catch {}
+    registerPanel("prs");
+    const c = loadJSON(CACHE_KEY);
+    if (c?.data) { this.data = c.data; this.at = c.at; this.alerts = c.alerts ?? null; }
+    const v = loadJSON(VIEW_KEY);
+    if (v?.parent && SUBS[v.parent]) this.view = { parent: v.parent, sub: { ...this.view.sub, ...v.sub } };
     this.maybeRefresh(cx);
     cx.timer.every(30_000, (cx) => this.maybeRefresh(cx));
     // pr-inbox.<tab> (palette): prs, issues, actions, or a sub-tab such as alerts.
@@ -159,27 +154,23 @@ export default class GitHubPanel extends View {
         const parent = SUBS[c] ? c : Object.keys(SUBS).find((p) => SUBS[p].some(([id]) => id === c));
         if (!parent) continue;
         this.setView(cx, parent, SUBS[c] ? undefined : c);
-        if (!this.visible() && !props()?.overlay) { run("layout.select", { stack: "panel-body", child: "prs" }); run("layout.show", { id: "panel" }); }
+        if (!this.visible() && !props()?.overlay) showPanel("prs");
       }
     });
   }
 
   visible() {
-    if (props()?.overlay) return true;
-    const find = (n, id) => !n || typeof n !== "object" ? null : n.id === id ? n : (n.children ?? []).reduce((f, c) => f ?? find(c, id), null);
-    const root = layout(), panel = find(root, "panel"), body = find(root, "panel-body");
-    return Boolean(panel && !panel.hidden && body?.active === "prs");
+    return Boolean(props()?.overlay) || panelSlot("prs").shown;
   }
 
   maybeRefresh(cx) {
-    if (window()?.visible === false) { this.paused = true; return; }
-    this.paused = false;
+    if (paused(this)) return;
     if (Date.now() - this.at > (this.visible() ? SHOWN_MS : HIDDEN_MS)) this.refresh(cx);
     if (this.visible() && this.view.parent === "actions" && this.view.sub.actions === "alerts") this.maybeAlerts(cx);
   }
 
   save() {
-    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: this.at, data: this.data, alerts: this.alerts })); } catch {}
+    saveJSON(CACHE_KEY, { at: this.at, data: this.data, alerts: this.alerts });
   }
 
   needs() {
@@ -220,7 +211,7 @@ export default class GitHubPanel extends View {
         this.save();
         const { own, asked } = this.needs();
         const n = own.length + asked.length;
-        if (shared(NEEDS_KEY) !== n) setShared(NEEDS_KEY, n); // only on change: setShared re-renders every mod
+        setSharedIfChanged(NEEDS_KEY, n);
       } catch (e) {
         this.error = String(e?.message ?? e);
       } finally {
@@ -268,7 +259,7 @@ export default class GitHubPanel extends View {
   setView(cx, parent, sub) {
     this.view.parent = parent;
     if (sub) this.view.sub[parent] = sub;
-    try { localStorage.setItem(VIEW_KEY, JSON.stringify(this.view)); } catch {}
+    saveJSON(VIEW_KEY, this.view);
     if (parent === "actions" && this.view.sub.actions === "alerts") this.maybeAlerts(cx);
     cx.notify();
   }
@@ -277,14 +268,9 @@ export default class GitHubPanel extends View {
     return spaces().find((s) => !s.machine && s.branch === pr.branch) ?? null;
   }
 
-  openUrl(url) {
-    if (url) exec("open", [url]).catch(() => {});
-  }
-
   // A row: an icon, the title, things on the right; a dim line under it.
   item(t, id, { icon, iconColor, title, right = [], meta = [], onClick, tip }) {
-    return v_flex().id(id).flex_none().px(10).py(7).gap(3).rounded(7).cursor_pointer()
-      .hover((s) => s.bg(t.hover))
+    return row(t, id)
       .on_click(onClick).when(Boolean(tip), (el) => el.tooltip(tip))
       .child(h_flex().gap(7).items_center()
         .child(svg(`mods/pr-inbox/${icon}.svg`).size(14).flex_none().text_color(iconColor))
@@ -296,7 +282,7 @@ export default class GitHubPanel extends View {
   link(t, id, label, url, tip) {
     return div().id(id).flex_none().px(4).rounded(4).text_size(11).text_color(t.dim)
       .hover((s) => s.text_color(t.foreground)).tooltip(tip)
-      .on_click((_e, cx) => { cx.stop_propagation(); this.openUrl(url); }).child(label);
+      .on_click((_e, cx) => { cx.stop_propagation(); openUrl(url); }).child(label);
   }
 
   prRow(pr, t, { review = false, reason = null } = {}) {
@@ -322,7 +308,7 @@ export default class GitHubPanel extends View {
         ...words.map(([w, c]) => div().flex_none().text_color(t[c] ?? c).child(w)),
         ...(space ? [div().flex_none().text_color(t.accent).child("space")] : []),
         div().flex_1(), div().flex_none().child(ago(pr.updated))],
-      onClick: () => (space ? run("space.select", { id: space.id }) : this.openUrl(pr.url)),
+      onClick: () => (space ? run("space.select", { id: space.id }) : openUrl(pr.url)),
       tip: `${pr.repo}#${pr.number} · ${pr.branch}${ci ? ` · ${ci[1]}` : ""}${space ? " · click: go to its space" : " · click: open on GitHub"}`,
     });
   }
@@ -337,7 +323,7 @@ export default class GitHubPanel extends View {
         ...i.labels.slice(0, 3).map((l) => div().flex_none().px(5).rounded(4).text_size(10.5).bg(l.color + "22").text_color(l.color).child(l.name)),
         ...i.prs.slice(0, 2).map((p) => this.link(t, `is-pr-${id}-${p.number}`, `#${p.number}`, p.url, "The PR that closes it").text_color(t.ansi2)),
         div().flex_1(), div().flex_none().child(ago(i.updated))],
-      onClick: () => this.openUrl(i.url), tip: `${i.repo}#${i.number}`,
+      onClick: () => openUrl(i.url), tip: `${i.repo}#${i.number}`,
     });
   }
 
@@ -355,7 +341,7 @@ export default class GitHubPanel extends View {
         ...(state === "running" ? [div().w(56).flex_none().h(3).rounded(2).bg(t.input).child(div().h_full().rounded(2).w(`${pct}%`).bg(t.ansi3)),
           div().flex_none().child(`${r.done} of ${r.total}`)] : []),
         div().flex_1(), div().flex_none().child(ago(r.updated))],
-      onClick: () => this.openUrl(r.url), tip: `${r.repo} · ${r.branch} · #${r.pr}`,
+      onClick: () => openUrl(r.url), tip: `${r.repo} · ${r.branch} · #${r.pr}`,
     });
   }
 
@@ -367,7 +353,7 @@ export default class GitHubPanel extends View {
       meta: [div().flex_none().child(`${short(repo)} · ${a.ecosystem}`), ...(a.fixed ? [div().flex_none().child(`fixed in ${a.fixed}`)] : []),
         ...(a.pr ? [this.link(t, `al-pr-${id}`, `Dependabot PR #${a.pr.number}`, a.pr.url, "Dependabot's PR").text_color(t.ansi2)] : [div().flex_none().child("no PR yet")]),
         div().flex_1(), div().flex_none().child(ago(a.created))],
-      onClick: () => this.openUrl(a.url), tip: a.summary,
+      onClick: () => openUrl(a.url), tip: a.summary,
     });
   }
 
@@ -378,10 +364,7 @@ export default class GitHubPanel extends View {
   fold(t, key, label, rows) {
     if (!rows.length) return [];
     const open = this.expanded.has(key);
-    return [h_flex().id(`fold-${key}`).flex_none().px(10).py(6).gap(6).rounded(7).cursor_pointer().text_size(11.5).text_color(t.dim)
-      .hover((s) => s.text_color(t.foreground))
-      .on_click((_e, cx) => { open ? this.expanded.delete(key) : this.expanded.add(key); cx.notify(); })
-      .child(open ? "▾" : "▸").child(`${label} (${rows.length})`), ...(open ? rows : [])];
+    return [foldHeader(t, `fold-${key}`, open, `${label} (${rows.length})`, this.expanded, key).py(6).rounded(7), ...(open ? rows : [])];
   }
 
   body(t) {
@@ -433,7 +416,7 @@ export default class GitHubPanel extends View {
   }
 
   render(cx) {
-    if (this.paused && window()?.visible) this.maybeRefresh(cx);
+    if (resumeDue(this)) this.maybeRefresh(cx);
     const shown = this.visible();
     if (shown && !this.shown && !checking() && Date.now() - this.at > OPENED_MS) this.refresh(cx);
     this.shown = shown;
@@ -461,24 +444,16 @@ export default class GitHubPanel extends View {
     const busy = this.loading || this.alertsLoading;
     // bare: embedded in a layout's sheet (Herdr 0.1.19+): no frame or rules, a 32px header.
     const bare = props()?.bare === true;
-    return v_flex().id("pr-inbox").size_full().min_h(0).overflow_hidden()
-      .when(!bare, (el) => el.rounded(10).bg(t.background).border_1().border_color(t.border))
-      .text_color(t.foreground).text_size(13)
-      .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
-        .when(bare, (el) => el.text_size(12.5))
-        .child((bare ? div().font_medium() : div().font_semibold()).child("GitHub"))
-        .child(div().flex_1())
-        .child(div().text_size(11).text_color(t.dim).child(busy ? "refreshing…" : this.at ? `updated ${ago(new Date(this.at).toISOString())} ago` : ""))
-        .child(div().id("pr-refresh").px(6).py(1).rounded(5).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
-          .tooltip("Refresh").on_click((_e, cx) => { this.refresh(cx); if (parent === "actions" && sub === "alerts") this.maybeAlerts(cx, true); }).child("↻")))
+    // No rule under the header: the tabs follow.
+    return panelFrame("pr-inbox", t, bare)
+      .child(panelHeader(t, bare, false)
+        .child(panelTitle(bare, "GitHub"))
+        .children(refreshControls(t, "pr-refresh", busy, this.at,
+          (_e, cx) => { this.refresh(cx); if (parent === "actions" && sub === "alerts") this.maybeAlerts(cx, true); })))
       .child(h_flex().h(30).flex_none().px(14).gap(16).items_center()
         .child(parentTab("prs", "PRs")).child(parentTab("issues", "Issues")).child(parentTab("actions", "Actions")))
       .child(h_flex().flex_none().px(10).pt(4).pb(6).gap(4).children(SUBS[parent].map(subTab)))
       .when(Boolean(this.error), (el) => el.child(div().px(14).py(6).text_size(12).text_color(t.ansi1).child(this.error)))
-      .child(div().flex_1().min_h(0).relative()
-        .child(v_flex().id("pr-list").absolute().inset_0().overflow_y_scroll().p(6).gap(1)
-          .children(rows)
-          .when(!rows.length, (el) => el.child(div().p(8).text_size(12).text_color(t.dim).child(empty ?? ""))))
-        .child(Scrollbar.vertical("pr-list").absolute().inset_0()));
+      .child(scrollList(t, "pr-list", rows, empty ?? ""));
   }
 }

@@ -6,10 +6,11 @@
 // dialog on its Remove. The PR button carries a CI dot (click while failing opens the failing run).
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { exec, focused, panes, spaces, agents, run, theme, window, checking, props, notify, openOverlay, layout, layoutOptions, shared, setShared, readTextFile, appHome, nextCommand, home } from "herdr";
-import { ciSummary, CI_COLOR, CI_WORD } from "./ci.js";
+import { exec, focused, panes, spaces, agents, run, theme, checking, props, notify, openOverlay, layoutOptions, shared, setShared, readTextFile, appHome, nextCommand, home } from "herdr";
+import { ciSummary, prInfo, parseGitHub, CI_COLOR, CI_WORD, PR_COLOR } from "./ci.js";
 import { readSettings, editorOf, linearOf, openInEditor, SETTINGS } from "./editor.js";
 import { linearId, issueStatus, projectSlug, projectStatus, describe, NoLinearKey, STATUS_COLOR } from "./linear.js";
+import { panelSlot, showPanel, focusedContext, openUrl, loadJSON, saveJSON, setSharedIfChanged, paused, chip as chipBase } from "./core.js";
 
 // Settings come from herdr-mods.json in the app folder (see editor.js),
 // re-read every SETTINGS_MS. `linear` maps a GitHub owner to its Linear
@@ -41,6 +42,7 @@ const CACHE_KEY = "quick-links.cache.v1";
 const SAVE_MS = 15_000;
 const CACHE_DAYS = 7;
 const CACHE_MAX = 200;
+const CACHED = ["repos", "prs", "issuePrs", "trees", "statuses", "projects"]; // the C maps kept
 // Focus check: a string compare, no programs run. Work only happens on a
 // change, or every REFRESH_MS to catch a new or merged PR.
 const TICK_MS = 300;
@@ -49,21 +51,6 @@ const WT_CHANGED = "issue-worktree.changed"; // issue-worktree bumps it after cr
 const REFRESH_MS = 20_000;
 const GIT_MS = 10_000; // ↑↓± counts: git status is local, so check often
 const icon = (name) => `mods/quick-links/${name}.svg`;
-const PR_COLOR = { OPEN: "ansi2", MERGED: "ansi5", CLOSED: "ansi1" };
-
-function parseGitHub(url) {
-  const m = url.trim().match(/github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/);
-  return m ? { owner: m[1], repo: m[2] } : null;
-}
-
-function openUrl(url) {
-  const platform = window()?.platform;
-  const [cmd, args] = platform === "macos" ? ["open", [url]]
-    : platform === "windows" ? ["cmd", ["/c", "start", "", url]]
-    : ["xdg-open", [url]];
-  // Always on this computer, even for a space on another machine.
-  exec(cmd, args).catch(() => {});
-}
 
 async function output(cmd, args, ctx, timeout) {
   try {
@@ -188,7 +175,7 @@ export default class QuickLinks extends View {
       C.projectPrefixes = linear.prefixes;
       C.editor = editorOf(settings).name;
       // The other mods label their editor buttons from this (no polling there).
-      if (shared("herdr-mods.editor") !== C.editor) setShared("herdr-mods.editor", C.editor);
+      setSharedIfChanged("herdr-mods.editor", C.editor);
       C.settingsGen++; // every instance rebuilds its links with the new settings
       this.at = 0;
       this.tick(cx);
@@ -197,8 +184,8 @@ export default class QuickLinks extends View {
 
   restore() {
     try {
-      const c = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "{}");
-      for (const name of ["repos", "prs", "issuePrs", "trees", "statuses", "projects"]) {
+      const c = loadJSON(CACHE_KEY, {});
+      for (const name of CACHED) {
         // Project misses aren't restored: asked again at start, so a branch
         // whose project was renamed or newly matched shows up at once.
         for (const [k, v] of c[name] ?? []) if (v && typeof v.at === "number" && (name !== "projects" || v.value)) C[name].set(k, v);
@@ -211,16 +198,12 @@ export default class QuickLinks extends View {
     C.dirty = false;
     const oldest = Date.now() - CACHE_DAYS * 86400_000;
     const keep = (m) => [...m].filter(([, v]) => v.at > oldest).sort((a, b) => b[1].at - a[1].at).slice(0, CACHE_MAX);
-    for (const name of ["repos", "prs", "issuePrs", "trees", "statuses", "projects"]) {
+    for (const name of CACHED) {
       const kept = keep(C[name]);
       C[name].clear();
       for (const [k, v] of kept) C[name].set(k, v);
     }
-    try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({
-        repos: [...C.repos], prs: [...C.prs], issuePrs: [...C.issuePrs], trees: [...C.trees],
-        statuses: [...C.statuses], projects: [...C.projects] }));
-    } catch {}
+    saveJSON(CACHE_KEY, Object.fromEntries(CACHED.map((name) => [name, [...C[name]]])));
   }
 
   // The Linear workspace for a repo's owner, from herdr-mods.json.
@@ -254,15 +237,12 @@ export default class QuickLinks extends View {
     }
     const f = focused();
     if (!f) return undefined; // an overlay or nothing: keep what's shown
-    if (!f.cwd) return null;
-    const pane = f.pane ? panes().find((p) => p.pane === f.pane) : null;
-    const machine = spaces().find((s) => s.id === f.space)?.machine ?? null;
-    return { cwd: f.cwd, branch: pane?.branch ?? null, machine };
+    return focusedContext(f);
   }
 
   tick(cx) {
     // Window minimized, hidden or covered: no git or GitHub lookups until it's back.
-    if (window()?.visible === false) return;
+    if (paused(this)) return;
     // A pane header with its links in the top bar: no lookups at all.
     if (this.header() && !this.shows()) return this.apply([], cx);
     const ctx = this.context();
@@ -307,13 +287,13 @@ export default class QuickLinks extends View {
       const project = this.slug(repo) ? projectSlug(branch, C.projectPrefixes) : null;
       if (project && this.wantProject(project)) {
         cx.spawn(async (cx) => {
-          await this.once(`project|${project}`, () => this.lookupProject(project));
+          await this.once(`project|${project}`, () => this.lookupLinear(C.projects, projectStatus, project));
           if (gen === this.gen) this.apply(this.build(ctx, branch), cx);
         });
       }
       if (linear && this.wantStatus(linear)) {
         cx.spawn(async (cx) => {
-          await this.once(`status|${linear}`, () => this.lookupStatus(linear));
+          await this.once(`status|${linear}`, () => this.lookupLinear(C.statuses, issueStatus, linear));
           if (gen === this.gen) this.apply(this.build(ctx, branch), cx);
         });
       }
@@ -441,20 +421,11 @@ export default class QuickLinks extends View {
     return !this.fresh(hit, hit && !hit.value ? PROJECT_MISS_TTL : STATUS_TTL);
   }
 
-  async lookupProject(slug) {
+  // One Linear issue's or project's status into `map` (C.statuses, C.projects).
+  async lookupLinear(map, ask, key) {
     try {
-      const found = await projectStatus([slug]);
-      C.projects.set(slug, { value: found[slug] ?? null, at: Date.now() });
-      C.dirty = true;
-    } catch (e) {
-      if (e instanceof NoLinearKey) C.noKeyAt = Date.now();
-    }
-  }
-
-  async lookupStatus(issue) {
-    try {
-      const found = await issueStatus([issue]);
-      C.statuses.set(issue, { value: found[issue] ?? null, at: Date.now() });
+      const found = await ask([key]);
+      map.set(key, { value: found[key] ?? null, at: Date.now() });
       C.dirty = true;
     } catch (e) {
       if (e instanceof NoLinearKey) C.noKeyAt = Date.now();
@@ -483,17 +454,13 @@ export default class QuickLinks extends View {
 
   // The layout's side-panel slot `id` (a panel-body child): { has, on }.
   slot(id) {
-    const find = (n, k) => !n || typeof n !== "object" ? null : n.id === k ? n : (n.children ?? []).reduce((f, c) => f ?? find(c, k), null);
-    const root = layout(), panel = find(root, "panel"), body = find(root, "panel-body");
-    const has = Boolean(body?.children?.some((c) => c.id === id));
-    return { has, on: has && Boolean(panel) && !panel.hidden && body.active === id };
+    return panelSlot(id);
   }
 
   // Show (or with toggle, hide again) the side panel on slot `id`.
   showSlot(id, toggle) {
     if (toggle && this.slot(id).on) { run("layout.hide", { id: "panel" }); return; }
-    run("layout.select", { stack: "panel-body", child: id });
-    run("layout.show", { id: "panel" });
+    showPanel(id);
   }
 
   activate(l) {
@@ -516,10 +483,9 @@ export default class QuickLinks extends View {
     if (!branch) return links;
 
     const prLink = (pr, id, label, note = "") => {
-      const state = pr.isDraft && pr.state === "OPEN" ? "draft" : pr.state.toLowerCase();
-      const ci = pr.state === "OPEN" ? ciSummary(pr.statusCheckRollup) : null;
+      const { word: state, ci, url } = prInfo(pr);
       const ciTip = ci ? ` · ${CI_WORD[ci.state]}${ci.failed ? `: ${ci.failed.join(", ")} (click opens the failing run)` : ""}` : "";
-      return { id, icon: "pr", label, page: pr.url, url: ci?.state === "failing" && ci.url ? ci.url : pr.url,
+      return { id, icon: "pr", label, page: pr.url, url,
         color: pr.isDraft ? "dim" : PR_COLOR[pr.state] ?? "muted", dot: ci ? CI_COLOR[ci.state] : null,
         tip: `${state}: ${pr.title}${ciTip}${note}` };
     };
@@ -591,10 +557,11 @@ export default class QuickLinks extends View {
     const stop = (_e, cx) => cx.stop_propagation();
     const wtOn = this.slot("worktrees").on;
     const sheetRow = props()?.sheet === true;
-    const button = (l) => h_flex().id(`ql-${l.id}`).h(sheetRow ? 28 : 26).px(sheetRow ? 9 : 8).gap(sheetRow ? 6 : 5).flex_none().items_center().rounded(sheetRow ? 7 : 6)
-      .text_size(sheetRow ? 12.5 : 12).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+    const base = (id) => h_flex().id(id).h(sheetRow ? 28 : 26).px(sheetRow ? 9 : 8).gap(sheetRow ? 6 : 5).flex_none().items_center().rounded(sheetRow ? 7 : 6)
+      .text_size(sheetRow ? 12.5 : 12).hover((s) => s.bg(t.hover).text_color(t.foreground)).on_mouse_down("left", stop);
+    const badge = (n) => div().px(5).rounded(8).text_size(10.5).bg(t.accent).text_color(t.background).child(String(n));
+    const button = (l) => base(`ql-${l.id}`).text_color(t.muted)
       .when(l.id === "worktree" && wtOn, (el) => el.bg(t.selected).text_color(t.foreground))
-      .on_mouse_down("left", stop)
       .on_click(() => this.activate(l))
       .tooltip(l.tip)
       .child(svg(icon(l.icon)).size(14).text_color(!l.color ? t.muted : l.color.startsWith("#") ? l.color : t[l.color]))
@@ -604,41 +571,27 @@ export default class QuickLinks extends View {
       .when(l.id === "repo" && Boolean(gitCounts(C.git.get(this.gitKey)?.value).text), (el) => el.child(div().flex_none().text_size(11)
         .font_family("monospace").text_color(t.dim).child(gitCounts(C.git.get(this.gitKey)?.value).text)))
       .when(Boolean(l.dot), (el) => el.child(div().size(6).rounded(3).flex_none().bg(t[l.dot])))
-      .when(l.badge > 0, (el) => el.child(div().px(5).rounded(8).text_size(10.5).bg(t.accent).text_color(t.background).child(String(l.badge))));
-    // PRs: toggles the pr-inbox panel (the layout's panel-body child "prs"),
-    // with how many PRs wait on your review once that panel has loaded.
-    const find = (n, id) => !n || typeof n !== "object" ? null : n.id === id ? n : (n.children ?? []).reduce((f, c) => f ?? find(c, id), null);
-    const root = layout(), panel = find(root, "panel"), body = find(root, "panel-body");
-    // In a layout with a "prs" panel child it toggles that panel; otherwise,
-    // with pr-inbox installed, it opens it as a dialog.
-    const inLayout = Boolean(body?.children?.some((c) => c.id === "prs"));
-    const hasPrs = inLayout || C.installed["pr-inbox"];
-    const prsOn = inLayout && panel && !panel.hidden && body.active === "prs";
+      .when(l.badge > 0, (el) => el.child(badge(l.badge)));
+    // GitHub and Linear: in a layout with their panel-body child ("prs",
+    // "linear") they toggle that panel; otherwise, with the mod (pr-inbox,
+    // linear-panel) installed, they open it as a dialog. null: neither.
+    const panelButton = (id, slotId, mod, iconName, label, n, tip) => {
+      const slot = this.slot(slotId);
+      if (!slot.has && !C.installed[mod]) return null;
+      return base(id).bg(slot.on ? t.selected : t.chrome).text_color(slot.on ? t.foreground : t.muted)
+        .on_click(() => (slot.has ? this.showSlot(slotId, true) : run("mod.open", { name: mod })))
+        .tooltip(tip)
+        .child(svg(icon(iconName)).size(14)).child(label)
+        .when(n > 0, (el) => el.child(badge(n)));
+    };
     // github.needs: the GitHub panel's Needs-you count (prinbox.review from older pr-inbox).
     const waiting = shared("github.needs") ?? shared("prinbox.review") ?? 0;
-    const prsButton = h_flex().id("ql-prs").h(sheetRow ? 28 : 26).px(sheetRow ? 9 : 8).gap(sheetRow ? 6 : 5).flex_none().items_center().rounded(sheetRow ? 7 : 6).text_size(sheetRow ? 12.5 : 12)
-      .bg(prsOn ? t.selected : t.chrome).text_color(prsOn ? t.foreground : t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .on_mouse_down("left", stop)
-      .on_click(() => {
-        if (!inLayout) run("mod.open", { name: "pr-inbox" });
-        else if (prsOn) run("layout.hide", { id: "panel" });
-        else { run("layout.select", { stack: "panel-body", child: "prs" }); run("layout.show", { id: "panel" }); }
-      })
-      .tooltip(waiting ? `${waiting} PR${waiting === 1 ? "" : "s"} need${waiting === 1 ? "s" : ""} you (yours to act on, reviews asked)` : "GitHub: PRs, issues, Actions")
-      .child(svg(icon("github")).size(14)).child("GitHub")
-      .when(waiting > 0, (el) => el.child(div().px(5).rounded(8).text_size(10.5).bg(t.accent).text_color(t.background).child(String(waiting))));
-    // Linear: toggles the linear-panel panel (slot "linear"), else opens it as
-    // a dialog; the badge is its unread notifications (shared("linear.unread")).
-    const linSlot = this.slot("linear");
-    const hasLinear = linSlot.has || C.installed["linear-panel"];
+    const prsButton = panelButton("ql-prs", "prs", "pr-inbox", "github", "GitHub", waiting,
+      waiting ? `${waiting} PR${waiting === 1 ? "" : "s"} need${waiting === 1 ? "s" : ""} you (yours to act on, reviews asked)` : "GitHub: PRs, issues, Actions");
+    // The Linear badge is its unread notifications (shared("linear.unread")).
     const unread = shared("linear.unread") ?? 0;
-    const linearButton = h_flex().id("ql-linear-panel").h(sheetRow ? 28 : 26).px(sheetRow ? 9 : 8).gap(sheetRow ? 6 : 5).flex_none().items_center().rounded(sheetRow ? 7 : 6).text_size(sheetRow ? 12.5 : 12)
-      .bg(linSlot.on ? t.selected : t.chrome).text_color(linSlot.on ? t.foreground : t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .on_mouse_down("left", stop)
-      .on_click(() => (linSlot.has ? this.showSlot("linear", true) : run("mod.open", { name: "linear-panel" })))
-      .tooltip(unread ? `${unread} unread Linear notification${unread === 1 ? "" : "s"}` : "Linear: your issues, the branch's project, notifications")
-      .child(svg(icon("linear")).size(14)).child("Linear")
-      .when(unread > 0, (el) => el.child(div().px(5).rounded(8).text_size(10.5).bg(t.accent).text_color(t.background).child(String(unread))));
+    const linearButton = panelButton("ql-linear-panel", "linear", "linear-panel", "linear", "Linear", unread,
+      unread ? `${unread} unread Linear notification${unread === 1 ? "" : "s"}` : "Linear: your issues, the branch's project, notifications");
     // PRs and Worktree together, then the focused branch's links, the editor last
     // (unless the layout puts those in the pane headers).
     const tools = this.links.filter((l) => l.id === "worktree");
@@ -651,10 +604,10 @@ export default class QuickLinks extends View {
       .when(!sheet, (el) => el.items_center().border_b(1).border_color(t.border))
       .child(h_flex().id("ql-content").flex_none().when(sheet, (el) => el.h(35)).when(!sheet, (el) => el.h_full()).gap(3).items_center()
         .on_size_change((size) => this.fit(size.width))
-        .when(hasPrs, (el) => el.child(prsButton))
-        .when(hasLinear, (el) => el.child(linearButton))
+        .when(Boolean(prsButton), (el) => el.child(prsButton))
+        .when(Boolean(linearButton), (el) => el.child(linearButton))
         .children(tools.map(button))
-        .when(web.length > 0 && (hasPrs || tools.length > 0), (el) => el.child(div().w(1).h(16).mx(4).bg(t.border)))
+        .when(web.length > 0 && (Boolean(prsButton) || tools.length > 0), (el) => el.child(div().w(1).h(16).mx(4).bg(t.border)))
         .children(web.map(button)));
   }
 
@@ -682,8 +635,7 @@ export default class QuickLinks extends View {
     const chips = this.links.filter((l) => l.id !== "worktree").filter(keep);
     const counts = p.cwd ? gitCounts(C.git.get(`${spaces().find((s) => s.tabs?.some((x) => x.id === p.tab))?.machine ?? ""}|${p.cwd}`)?.value) : { text: "" };
     const iconOnly = (l) => l.id === "repo" || l.id === "editor";
-    const chip = (l) => h_flex().id(`qh-${pane}-${l.id}`).h(22).px(iconOnly(l) ? 5 : 7).gap(5).flex_none().items_center().rounded(6)
-      .text_size(11.5).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+    const chip = (l) => chipBase(t, `qh-${pane}-${l.id}`).when(iconOnly(l), (el) => el.px(5))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { cx.stop_propagation(); this.activate(l); })
       .tooltip(l.tip)

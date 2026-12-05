@@ -31,10 +31,11 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
-import { exec, run, props, closeOverlay, theme, checking, focused, spaces, panes, agents, home, notify, shared, setShared, layout } from "herdr";
-import { ciSummary, CI_COLOR, CI_WORD } from "./ci.js";
+import { exec, run, props, closeOverlay, theme, checking, focused, spaces, panes, agents, home, notify, shared, setShared } from "herdr";
+import { prInfo, parseGitHub, CI_COLOR, CI_WORD, PR_COLOR } from "./ci.js";
 import { openInEditor, editorName, readSettings, linearOf } from "./editor.js";
 import { linearId, issueStatus, projectSlug, projectStatus, describe, STATUS_COLOR } from "./linear.js";
+import { panelSlot, registerPanel, spaceAt as spaceOf, inside, openUrl, ago, panelFrame, panelHeader, panelTitle, actionButton } from "./core.js";
 
 const BASE = { remote: "origin", branch: "master" };
 const LIST_MAX = 320; // px of worktree list before it scrolls (dialog)
@@ -42,7 +43,6 @@ const REMOVE_KEY = "issue-worktree.remove"; // panel: a worktree path whose Remo
 // Panel: { name } to create (or open) the worktree <name>, or { path } to open
 // an existing one, handed over by another mod (the Linear panel's "worktree").
 const CREATE_KEY = "issue-worktree.create";
-const find = (n, id) => !n || typeof n !== "object" ? null : n.id === id ? n : (n.children ?? []).reduce((f, c) => f ?? find(c, id), null);
 // One part of a name, safe as both a folder and a branch name part.
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // "hotfix/WEB-140" -> { branch: "hotfix/WEB-140", folder: "WEB-140" }; null when invalid.
@@ -110,11 +110,11 @@ const PR_FIELDS = `nodes { number state isDraft url title
     ... on StatusContext { context state targetUrl createdAt } } } } } } } }`;
 async function prsFor(root, branches) {
   const remote = await git(["remote", "get-url", "origin"], root, 5000);
-  const m = remote.stdout.trim().match(/github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/);
-  if (!m || !branches.length) return {};
+  const gh = parseGitHub(remote.stdout);
+  if (!gh || !branches.length) return {};
   const fields = branches.map((b, i) => `b${i}: pullRequests(headRefName: ${JSON.stringify(b)}, first: 1, ` +
     `states: [OPEN, MERGED, CLOSED], orderBy: {field: UPDATED_AT, direction: DESC}) { ${PR_FIELDS} }`).join("\n");
-  const query = `query { repository(owner: ${JSON.stringify(m[1])}, name: ${JSON.stringify(m[2])}) { ${fields} } }`;
+  const query = `query { repository(owner: ${JSON.stringify(gh.owner)}, name: ${JSON.stringify(gh.repo)}) { ${fields} } }`;
   const r = await exec("gh", ["api", "graphql", "-f", `query=${query}`], { cwd: root, timeout: 30_000 });
   if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "gh api failed");
   const repo = JSON.parse(r.stdout).data?.repository ?? {};
@@ -156,26 +156,14 @@ async function worktrees(root) {
   return out.sort((a, b) => b.at - a.at);
 }
 
-// The local space showing a folder: one of its terminals is inside it (the
-// deepest worktree wins, so the main checkout's space doesn't claim them).
-function spaceOf(path, all) {
-  const inside = (p, dir) => p === dir || p.startsWith(dir + "/");
-  const paneList = panes();
-  return spaces().find((s) => {
-    if (s.machine) return false;
-    const tabs = new Set((s.tabs ?? []).map((c) => c.id));
-    const at = paneList.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
-    if (!at || !inside(at, path)) return false;
-    return !all.some((c) => c.path !== path && c.path.length > path.length && inside(at, c.path));
-  });
-}
+// spaceOf(path, worktrees) (core.js spaceAt): the local space showing a
+// worktree; the deepest worktree wins, so the main checkout's space doesn't claim them.
 
 // The agent working in a worktree (its pane's folder is inside it, not in a
 // deeper worktree), the most urgent first: needs you, working, then done.
 // Idle agents aren't shown.
 const URGENT = { blocked: 3, working: 2, done: 1 };
 function agentIn(path, all) {
-  const inside = (p, dir) => p === dir || p.startsWith(dir + "/");
   const cwd = new Map(panes().map((p) => [p.pane, p.cwd]));
   const remote = new Set(spaces().filter((s) => s.machine).map((s) => s.id));
   let best = null;
@@ -192,11 +180,6 @@ function agentIn(path, all) {
 const lasted = (since) => {
   const m = Math.max(0, Math.round((Date.now() - since) / 60_000));
   return m < 1 ? "now" : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
-};
-
-const ago = (s) => {
-  const d = Date.now() / 1000 - s;
-  return d < 3600 ? `${Math.max(1, Math.round(d / 60))}m` : d < 86400 ? `${Math.round(d / 3600)}h` : d < 86400 * 60 ? `${Math.round(d / 86400)}d` : `${Math.round(d / 86400 / 30)}mo`;
 };
 
 export default class IssueWorktree extends View {
@@ -226,8 +209,7 @@ export default class IssueWorktree extends View {
     cx.spawn(async (cx) => { this.editor = await editorName(); cx.notify(); });
     if (this.panel()) {
       // Let the tab bar keep this panel per space like Files, Changes and PRs.
-      const panels = shared("workspace.panels") ?? ["files", "changes"];
-      if (!panels.includes("worktrees")) setShared("workspace.panels", [...panels, "worktrees"]);
+      registerPanel("worktrees");
       return; // render() follows the focused terminal while shown
     }
     this.issueInput.focus();
@@ -240,9 +222,7 @@ export default class IssueWorktree extends View {
 
   // Is it on screen (a dialog, or the layout's panel shown on this child)?
   visible() {
-    if (!this.panel()) return true;
-    const root = layout(), panel = find(root, "panel"), body = find(root, "panel-body");
-    return Boolean(panel && !panel.hidden && body?.active === "worktrees");
+    return !this.panel() || panelSlot("worktrees").shown;
   }
 
   // Show the repo around `cwd`: find it, then list its worktrees. The same
@@ -394,9 +374,7 @@ export default class IssueWorktree extends View {
         this.busy = null; this.busyPath = null;
         await this.reload(cx, true);
       } catch (e) {
-        this.busy = null; this.busyPath = null;
-        this.error = String(e?.message ?? e);
-        cx.notify();
+        this.failed(e, cx);
         await this.reload(cx).catch(() => {});
       }
     });
@@ -468,11 +446,16 @@ export default class IssueWorktree extends View {
         this.busy = null; this.busyPath = null;
         await this.reload(cx, true);
       } catch (e) {
-        this.busy = null; this.busyPath = null;
-        this.error = String(e?.message ?? e);
-        cx.notify();
+        this.failed(e, cx);
       }
     });
+  }
+
+  // A task failed: not busy any more, its error shown.
+  failed(e, cx) {
+    this.busy = null; this.busyPath = null;
+    this.error = String(e?.message ?? e);
+    cx.notify();
   }
 
   id() { return this.issue.trim(); }
@@ -528,9 +511,7 @@ export default class IssueWorktree extends View {
         run("space.new", { folder: dir });
         if (this.panel()) await this.reload(cx, true);
       } catch (e) {
-        this.busy = null; this.busyPath = null;
-        this.error = String(e?.message ?? e);
-        cx.notify();
+        this.failed(e, cx);
       }
     });
   }
@@ -538,15 +519,11 @@ export default class IssueWorktree extends View {
   renderList(t) {
     const all = this.list, rows = this.shown(), panel = this.panel();
     const tilde = (p) => (this.home && p.startsWith(this.home) ? `~${p.slice(this.home.length)}` : p);
-    const PR_COLOR = { OPEN: "ansi2", MERGED: "ansi5", CLOSED: "ansi1" };
-    const action = (id, child, onClick, hover = t.foreground) => div().id(id).flex_none().px(5).py(1).rounded(5)
-      .text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.raised).text_color(hover))
-      .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); }).child(child);
+    const action = (id, child, onClick, hover) => actionButton(t, id, child, onClick, hover).cursor_pointer();
     const row = (c, i) => {
       const there = spaceOf(c.path, all), pr = c.pr, confirming = this.confirm?.path === c.path;
       const renaming = this.renaming?.path === c.path ? this.renaming : null;
-      const ci = pr?.state === "OPEN" ? ciSummary(pr.statusCheckRollup) : null;
-      const prWord = pr ? (pr.isDraft && pr.state === "OPEN" ? "draft" : pr.state.toLowerCase()) : null;
+      const { word: prWord = null, ci = null, url: prUrl } = pr ? prInfo(pr) : {};
       // Title: the folder (short, unique); the branch goes under it when it says more.
       const label = folderLabel(c.path, this.repo?.root ?? ""), branchNote = c.branch === label ? null : (c.branch ?? "detached");
       // The worktree whose space is the one shown now.
@@ -570,20 +547,20 @@ export default class IssueWorktree extends View {
           .when(Boolean(pr), (el) => el.child(h_flex().id(`iw-pr-${i}`).flex_none().gap(4).items_center().px(5).py(1).rounded(5)
             .text_size(11).text_color(pr.isDraft ? t.dim : t[PR_COLOR[pr.state]] ?? t.muted).cursor_pointer().hover((s) => s.bg(t.raised))
             .tooltip(`${pr.title}${ci ? ` · ${CI_WORD[ci.state]}` : ""}`)
-            .on_click((_e, cx) => { cx.stop_propagation(); exec("open", [ci?.state === "failing" && ci.url ? ci.url : pr.url]).catch(() => {}); })
+            .on_click((_e, cx) => { cx.stop_propagation(); openUrl(prUrl); })
             .child(`#${pr.number} ${prWord}`)
             .when(Boolean(ci), (el) => el.child(div().size(6).rounded(3).bg(t[CI_COLOR[ci.state]])))))
           .when(Boolean(c.status), (el) => el.child(h_flex().id(`iw-st-${i}`).flex_none().gap(4).items_center().px(5).py(1).rounded(5)
             .text_size(11).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.raised).text_color(t.foreground))
             .tooltip(`${describe(c.status).tip}${c.issue && c.status.id !== c.issue ? `\n(was ${c.issue})` : ""}`)
-            .on_click((_e, cx) => { cx.stop_propagation(); exec("open", [c.status.url]).catch(() => {}); })
+            .on_click((_e, cx) => { cx.stop_propagation(); openUrl(c.status.url); })
             .child(svg("mods/issue-worktree/linear.svg").size(12).text_color(c.status.color ?? t[STATUS_COLOR[c.status.type] ?? "muted"]))
             .child(c.status.state)
             .when(Boolean(describe(c.status).note), (el) => el.child(div().text_color(t[describe(c.status).noteColor] ?? t.dim).child(describe(c.status).note)))))
           .when(c.locked != null, (el) => el.child(div().id(`iw-lock-${i}`).flex_none().text_size(11).text_color(t.blocked)
             .tooltip(c.locked ? `Locked: ${c.locked}` : "Locked (git worktree lock)").child("locked")))
           .when(Boolean(there), (el) => el.child(div().flex_none().text_size(11).text_color(t.accent).child("open")))
-          .when(!there && c.at > 0, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(ago(c.at)))))
+          .when(!there && c.at > 0, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(ago(c.at * 1000)))))
         .child(h_flex().gap(2).items_center()
           .when(Boolean(agent), (el) => el.child(h_flex().id(`iw-agent-${i}`).flex_none().gap(5).mr(6).items_center().text_size(11.5).text_color(agentColor)
             .tooltip(`${agent.tab_name || agent.space_name}: ${agentWord} since ${new Date(agent.since ?? Date.now()).toLocaleTimeString()}`)
@@ -670,13 +647,9 @@ export default class IssueWorktree extends View {
       // Sized like the PRs panel: 13px text, a 42px header, 11.5px secondary lines.
       // bare: embedded in a layout's sheet (Herdr 0.1.19+), no frame of its own, a 32px header.
       const bare = props()?.bare === true;
-      return v_flex().id("issue-worktree").track_focus(this.handle).size_full().min_h(0).overflow_hidden()
-        .when(!bare, (el) => el.rounded(10).bg(t.background).border_1().border_color(t.border))
-        .text_color(t.foreground).text_size(13)
-        .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
-          .when(bare, (el) => el.text_size(12.5))
-          .when(!bare, (el) => el.border_b(1).border_color(t.border))
-          .child((bare ? div().flex_none().font_medium() : div().flex_none().font_semibold()).child("Worktrees"))
+      return panelFrame("issue-worktree", t, bare).track_focus(this.handle)
+        .child(panelHeader(t, bare)
+          .child(panelTitle(bare, "Worktrees").flex_none())
           .when(Boolean(repoName), (el) => el.child(div().min_w(0).truncate().text_size(11).text_color(t.dim).child(repoName))))
         .child(v_flex().flex_none().px(14).py(10).gap(8).border_b(1).border_color(t.border)
           .child(h_flex().gap(6).items_center()

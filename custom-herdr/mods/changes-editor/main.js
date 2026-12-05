@@ -319,12 +319,17 @@ export default class Changes extends View {
         if (this.editorIconFor === ed) { this.editorIcon = r?.icon ?? null; cx.notify(); }
       });
     }
-    const file = this.root && this.files.find((f) => f.path === this.open)?.status !== "D" ? this.open : null;
+    const file = this.openable() ? this.open : null;
     if (!file) this.browserFor = null;
     else if (file !== this.browserFor && canOpenInBrowser(file)) {
       this.browserFor = file;
       cx.spawn(async cx => { this.browser = await appIcon({ id: await defaultBrowser({ exec, home: home() }) }, deps); cx.notify(); });
     }
+  }
+
+  // A selected file there is to open: in a local repo, not deleted.
+  openable() {
+    return Boolean(this.open) && Boolean(this.root) && !this.on && this.files.find((f) => f.path === this.open)?.status !== "D";
   }
 
   iconButton(id, icon, fallback, tip, onClick, t) {
@@ -361,9 +366,9 @@ export default class Changes extends View {
         .child((bare ? div().font_medium() : div().font_semibold()).child("Changes"))
         .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${this.files.length} files`))
         .child(div().flex_1()).child(div().text_size(11).text_color(t.ansi2).child(`+${add}`)).child(div().text_size(11).text_color(t.ansi1).child(`−${del}`))
-        .when(Boolean(this.open) && Boolean(this.root) && !this.on && canOpenInBrowser(this.open) && this.files.find((f) => f.path === this.open)?.status !== "D", (el) => el.child(
+        .when(this.openable() && canOpenInBrowser(this.open), (el) => el.child(
           this.iconButton("changes-open-browser", this.browser?.icon, "globe", `Open in ${this.browser?.name ?? "browser"}`, () => this.openInBrowser(), t)))
-        .when(Boolean(this.open) && Boolean(this.root) && !this.on && this.files.find((f) => f.path === this.open)?.status !== "D", (el) => el.child(
+        .when(this.openable(), (el) => el.child(
           this.iconButton("changes-open-editor", this.editorIcon, "editor", `Open in ${shared("herdr-mods.editor") ?? this.editor}`, () => this.openInEditor(), t))))
       // overflow_y_scrollbar() wraps the list, so its flex sizing never reached the panel's layout.
       .child(div().flex_1().min_h(44).max_h(this.files.length * 28 + 12).relative().border_b(1).border_color(t.border)

@@ -136,7 +136,7 @@ with its pull request and CI, an open-in-editor button, rename and remove.
   `InputState`, `Input`, `Scrollbar`.
 - Programs: `git`, `gh api graphql`, `test`, `sh` (to append the exclude line),
   `open`, and the editor's CLI or `open -a`.
-- Files: `ci.js` and `editor.js` (copies shared with quick-links).
+- Files: `ci.js`, `editor.js` and `core.js` (copies shared with quick-links).
 
 ## Watch out
 

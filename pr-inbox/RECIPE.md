@@ -66,6 +66,7 @@ repo: PRs, Issues and Actions, each with sub-tabs. Read only.
 - herdr: `exec`, `run`, `theme`, `spaces`, `shared`, `setShared`, `checking`,
   `layout`, `props`, `window`, `nextCommand`. `gh` signed in (`repo` scope).
 - Icons: `pr`, `issue`, `check-circle`, `x-circle`, `run`, `shield` (.svg).
+- Files: `core.js` (the shared core: panel frame, header, list, fold headers, rows, caching, opening links, times; an identical copy of quick-links').
 
 ## Watch out
 
