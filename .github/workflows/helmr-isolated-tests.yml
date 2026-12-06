@@ -1,0 +1,39 @@
+name: Helmr isolated runner tests
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  first:
+    runs-on: [self-hosted, Linux, ARM64]
+    steps:
+      - run: |
+          echo "container: $(hostname)"; uname -a; id; nproc; free -m; df -h / | tail -1
+          echo marker > "$HOME/helmr-marker"; echo marker > /tmp/helmr-marker
+          sudo apt-get update -qq && sudo apt-get install -y -qq cowsay >/dev/null && /usr/games/cowsay "sudo and network work"
+          hostname > "$RUNNER_TEMP/../first-host" || true
+  second:
+    needs: first
+    runs-on: [self-hosted, Linux, ARM64]
+    steps:
+      - run: |
+          echo "container: $(hostname)"
+          if [ -e "$HOME/helmr-marker" ] || [ -e /tmp/helmr-marker ] || command -v cowsay >/dev/null || [ -e /usr/games/cowsay ]; then
+            echo "STATE LEAKED from the previous job"; exit 1
+          fi
+          echo "fresh container: nothing from the first job is here"
+  parallel:
+    strategy:
+      matrix: { n: [1, 2, 3] }
+    runs-on: [self-hosted, Linux, ARM64]
+    steps:
+      - run: echo "job ${{ matrix.n }} in $(hostname) at $(date -u +%T)"; sleep 5
+  fails-on-purpose:
+    runs-on: [self-hosted, Linux, ARM64]
+    continue-on-error: true
+    steps:
+      - run: echo "this job fails on purpose"; exit 3
+  no-docker:
+    runs-on: [self-hosted, Linux, ARM64]
+    steps:
+      - run: if command -v docker; then echo "docker unexpectedly present"; exit 1; else echo "no docker inside jobs, as designed"; fi
