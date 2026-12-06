@@ -1,0 +1,19 @@
+name: Helmr isolated runner hard cases
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  long-for-relaunch:
+    runs-on: [self-hosted, Linux, ARM64]
+    steps:
+      - run: for i in $(seq 1 24); do echo "tick $i in $(hostname)"; sleep 10; done
+  kills-its-container:
+    runs-on: [self-hosted, Linux, ARM64]
+    continue-on-error: true
+    steps:
+      - run: echo "killing every process in $(hostname)"; sudo kill -9 -1; sleep 30
+  long-to-cancel:
+    runs-on: [self-hosted, Linux, ARM64]
+    steps:
+      - run: for i in $(seq 1 60); do echo "tick $i in $(hostname)"; sleep 10; done

@@ -1,6 +1,7 @@
 name: Helmr isolated runner tests
 on:
   pull_request:
+    paths: ['.github/helmr-tests-trigger']
 permissions:
   contents: read
 jobs:
