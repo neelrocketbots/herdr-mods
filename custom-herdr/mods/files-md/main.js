@@ -449,8 +449,9 @@ export default class Files extends View {
     openInBrowser(this.fullPath(), { exec, notify, platform: window()?.platform, home: home() });
   }
 
+  // The shown file, else the project folder.
   openInEditor() {
-    openInEditor(this.fullPath());
+    openInEditor(this.file ? this.fullPath() : this.root);
   }
 
   // One markdown image: drawn at its own size (or its width="..."), no wider than
@@ -513,8 +514,8 @@ export default class Files extends View {
           this.headerButton("files-md-wrap", "Wrap", (_e, cx) => this.setWrap(!this.wrap, cx), t, this.wrap)))
         .when(Boolean(this.file) && !this.on && canOpenInBrowser(this.file), el => el.child(
           this.iconButton("files-open-browser", this.browser?.icon, "globe", `Open in ${this.browser?.name ?? "browser"}`, () => this.openInBrowser(), t)))
-        .when(Boolean(this.file) && !this.on, el => el.child(
-          this.iconButton("files-open-editor", this.editorIcon, "editor", `Open in ${shared("herdr-mods.editor") ?? this.editor}`, () => this.openInEditor(), t))))
+        .when(Boolean(this.file ?? this.root) && !this.on, el => el.child(
+          this.iconButton("files-open-editor", this.editorIcon, "editor", `Open ${this.file ? "file" : "project"} in ${shared("herdr-mods.editor") ?? this.editor}`, () => this.openInEditor(), t))))
       .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))))
