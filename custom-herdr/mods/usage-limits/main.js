@@ -109,7 +109,7 @@ function claudeLimits(json) {
 
 // A Claude row's icon: the white Claude glyph on a tile in its plan's color.
 // Pro and unknown plans: Claude's orange.
-const PLAN_TILE = { ultra: "#8b5cf6", team: "#3b82f6", max: "#d97706", enterprise: "#0d9488" };
+const PLAN_TILE = { ultra: "#8b5cf6", team: "#3b82f6", max: "#d97706", enterprise: "#0d9488", api: "#64748b" };
 const CLAUDE_ORANGE = "#d97757";
 const planKey = (plan) => (plan ?? "").replace(/^claude_/, "").toLowerCase();
 
@@ -120,6 +120,69 @@ function planName(plan) {
 }
 // ".claude2" -> "2", ".claude-work" -> "work", ".claude" -> "".
 const folderTag = (dir) => dir.split("/").pop().replace(/^\.claude[-_.]?/, "");
+
+// The command that opens each folder: `alias claude2="CLAUDE_CONFIG_DIR=~/.claude2
+// claude"` lines in the shell's rc files. Prints "<alias> <folder>" per line.
+const CLAUDE_CMDS = `for f in "$HOME"/.zshrc "$HOME"/.zprofile "$HOME"/.zshenv "$HOME"/.bashrc "$HOME"/.bash_profile "$HOME"/.aliases; do
+  [ -f "$f" ] && sed -nE "s/^[[:space:]]*alias[[:space:]]+([A-Za-z0-9_.-]+)=[\\"']?CLAUDE_CONFIG_DIR=[\\"']?([^ \\"']+)[\\"']?[[:space:]]+claude.*/\\1 \\2/p" "$f"
+done; exit 0`;
+// No alias: ~/.claude is "claude", another folder its name, ".claude2" -> "claude2".
+const folderCmd = (dir) => dir.split("/").pop().replace(/^\./, "");
+
+// sh -c CLAUDE_API sh <folder>: the folder's settings.json signs in with an API
+// key (env ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN, or apiKeyHelper), which
+// Claude Code prefers over a subscription login. Prints only the host it talks
+// to (ANTHROPIC_BASE_URL, else api.anthropic.com), never the key.
+const CLAUDE_API = `s="$1/settings.json"; [ -f "$s" ] || exit 0
+jq -r 'if (.env.ANTHROPIC_API_KEY // .env.ANTHROPIC_AUTH_TOKEN // .apiKeyHelper) then ((.env.ANTHROPIC_BASE_URL // "https://api.anthropic.com") | sub("^[a-z]+://"; "") | sub("/.*$"; "")) else empty end' "$s" 2>/dev/null`;
+
+// sh -c CLAUDE_SPEND sh <folder>: tokens from the folder's transcripts of the
+// last 8 days, a message counted once (Claude Code writes one line per content
+// block, all with the message's usage), summed per UTC hour, model and speed.
+// Lines of { h: "2026-12-07T04", m, s, n, i, w5, w1, r, o }.
+const CLAUDE_SPEND = `cd "$1/projects" 2>/dev/null || exit 0
+find . -name '*.jsonl' -mtime -8 -print0 2>/dev/null | xargs -0 cat 2>/dev/null | jq -cnR '
+  [inputs | fromjson? | select(.type == "assistant" and .message.usage and .message.id and .timestamp)
+    | { id: .message.id, h: .timestamp[0:13], m: (.message.model // ""), s: (.message.usage.speed // "standard"), u: .message.usage }]
+  | group_by(.id) | map(last)
+  | group_by([.h, .m, .s])[]
+  | { h: .[0].h, m: .[0].m, s: .[0].s, n: length,
+      i: (map(.u.input_tokens // 0) | add),
+      w1: (map(.u.cache_creation.ephemeral_1h_input_tokens // 0) | add),
+      w: (map(.u.cache_creation_input_tokens // 0) | add),
+      r: (map(.u.cache_read_input_tokens // 0) | add),
+      o: (map(.u.output_tokens // 0) | add) }'`;
+
+// List prices, $ per million tokens: [model, input, output, cache read], first
+// match wins. Cache writes: 1.25x input (5 minutes), 2x (1 hour). Fast mode: 2x.
+const PRICES = [
+  [/fable-5-2|mythos-5-2/, 8, 40, 0.2],
+  [/fable|mythos/, 10, 50, 1],
+  [/opus-5-5/, 4, 20, 0.2],
+  [/opus/, 5, 25, 0.5],
+  [/sonnet-5-5/, 2, 10, 0.1],
+  [/sonnet-5/, 2, 10, 0.2],
+  [/sonnet/, 3, 15, 0.3],
+  [/haiku-5-5/, 0.1, 0.5, 0.01],
+  [/haiku/, 1, 5, 0.1],
+];
+function cost(b) {
+  const p = PRICES.find(([re]) => re.test(b.m));
+  if (!p) return 0; // "<synthetic>" and unknown models
+  const [, i, o, r] = p, w1 = b.w1 ?? 0, w5 = Math.max(0, (b.w ?? 0) - w1);
+  return ((b.i * i + w5 * i * 1.25 + w1 * i * 2 + b.r * r + b.o * o) / 1e6) * (b.s === "fast" ? 2 : 1);
+}
+
+// Local calendar day: "2026-12-07".
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+// The last 7 local days, oldest first.
+function lastWeek() {
+  const d = new Date(), out = [];
+  for (let i = 6; i >= 0; i--) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() - i); out.push(dayKey(x)); }
+  return out;
+}
+const dollars = (c) => (c < 100 ? `$${c.toFixed(2)}` : `$${Math.round(c)}`);
+const tokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : `${n}`);
 
 // Codex: { primary, secondary: { used_percent, window_minutes, resets_at (s) } } -> limits.
 function codexLimits(rl) {
@@ -178,10 +241,27 @@ export default class UsageLimits extends View {
 
   pollClaude(cx) {
     cx.spawn(async (cx) => {
-      const r = await exec("sh", ["-c", CLAUDE_DIRS]).catch(() => null);
+      const [r, c] = await Promise.all([
+        exec("sh", ["-c", CLAUDE_DIRS]).catch(() => null),
+        exec("sh", ["-c", CLAUDE_CMDS]).catch(() => null),
+      ]);
       const dirs = (r?.stdout ?? "").split("\n").filter(Boolean);
+      const cmds = {}; // folder -> alias
+      for (const line of (c?.stdout ?? "").split("\n")) {
+        const [name, path] = line.trim().split(/\s+/);
+        if (!name || !path) continue;
+        const dir = path.replace(/^(~|\$HOME|\$\{HOME\})(?=\/|$)/, home()).replace(/\/+$/, "");
+        cmds[dir] ??= name;
+      }
       await Promise.all(dirs.map(async (dir) => {
-        if (Date.now() < (this.waitUntil[dir] ?? 0)) return;
+        const cmd = cmds[dir] ?? folderCmd(dir);
+        const api = (await exec("sh", ["-c", CLAUDE_API, "sh", dir]).catch(() => null))?.stdout.trim();
+        if (api) return this.pollSpend(dir, api, cmd, cx);
+        if (Date.now() < (this.waitUntil[dir] ?? 0)) {
+          const old = this.rows[`claude:${dir}`];
+          if (old && old.cmd !== cmd) this.set({ ...old, cmd }, cx);
+          return;
+        }
         const old = this.rows[`claude:${dir}`];
         const askPlan = !old?.plan || Date.now() - (old.planAt ?? 0) > PLAN_MS;
         const u = await exec("sh", ["-c", CLAUDE_USAGE, "sh", dir, askPlan ? "1" : "0", old?.account ?? ""], { timeout: 30_000 }).catch(() => null);
@@ -196,10 +276,28 @@ export default class UsageLimits extends View {
         if (status !== 200) return;
         try {
           const limits = claudeLimits(JSON.parse(u.stdout.slice(first + 1, nl)));
-          if (limits.length) this.set({ key: `claude:${dir}`, name: planName(plan), plan, planAt, account, tag: folderTag(dir), tip: dir.replace(home(), "~"), icon: "claude", limits, at: Date.now() }, cx);
+          if (limits.length) this.set({ key: `claude:${dir}`, name: planName(plan), plan, planAt, account, tag: folderTag(dir), cmd, tip: dir.replace(home(), "~"), icon: "claude", limits, at: Date.now() }, cx);
         } catch {}
       }));
     });
+  }
+
+  // An API-key folder: no plan limits, so its estimated spend per local day.
+  async pollSpend(dir, host, cmd, cx) {
+    const r = await exec("sh", ["-c", CLAUDE_SPEND, "sh", dir], { timeout: 30_000 }).catch(() => null);
+    if (!r || r.code !== 0) return;
+    const days = {}; // "2026-12-07" -> { c: $, t: tokens, n: messages }
+    for (const line of r.stdout.split("\n")) {
+      if (!line) continue;
+      try {
+        const b = JSON.parse(line);
+        const k = dayKey(new Date(`${b.h}:00:00Z`));
+        const d = (days[k] ??= { c: 0, t: 0, n: 0 });
+        d.c += cost(b); d.t += b.i + b.w + b.r + b.o; d.n += b.n;
+      } catch {}
+    }
+    for (const d of Object.values(days)) d.c = Math.round(d.c * 10000) / 10000;
+    this.set({ key: `claude:${dir}`, name: "API key", plan: "api", host, cmd, tip: dir.replace(home(), "~"), icon: "claude", days, at: Date.now() }, cx);
   }
 
   pollCodex(cx) {
@@ -214,7 +312,7 @@ export default class UsageLimits extends View {
         const rl = findRateLimits(JSON.parse(out.slice(tab + 1)));
         if (!rl) return;
         this.codexSeen = at;
-        this.set({ key: "codex", name: "Codex", tip: "~/.codex", icon: "codex", limits: codexLimits(rl), at }, cx);
+        this.set({ key: "codex", name: "Codex", cmd: "codex", tip: "~/.codex", icon: "codex", limits: codexLimits(rl), at }, cx);
       } catch {}
     });
   }
@@ -250,10 +348,11 @@ export default class UsageLimits extends View {
       return box.child(p.tint ? svg(p.icon).size(14).text_color(p.color ?? t.muted) : image(p.icon).w(14).h(14));
     };
     // Claude accounts first (~/.claude, then the other folders), then Codex.
-    // Two accounts on the same plan: the second gets its folder, "Claude Max · 2".
-    const rows = Object.values(this.rows).filter((s) => s.limits?.length)
+    // Each named with the command that opens it: "Claude Max · claude2".
+    const cmdOf = (s) => s.cmd ?? (s.key.startsWith("claude:") ? folderCmd(s.key.slice(7)) : "");
+    const rows = Object.values(this.rows).filter((s) => s.limits?.length || s.days)
       .sort((a, b) => (a.icon === b.icon ? a.key.localeCompare(b.key) : a.icon === "claude" ? -1 : 1))
-      .map((s, i, all) => (s.tag && all.some((o) => o !== s && o.name === s.name) ? { ...s, name: `${s.name} · ${s.tag}` } : s));
+      .map((s) => (cmdOf(s) ? { ...s, name: `${s.name} · ${cmdOf(s)}` } : s));
     // `5h ━── 8% 4h`: label, a bar sharing the row's width, the %, the
     // countdown. Collapsed: the bar alone.
     const slim = layoutOptions().usage === "slim";
@@ -263,12 +362,40 @@ export default class UsageLimits extends View {
         .child(div().h_full().rounded(2).w(`${Math.max(0, Math.min(100, l.pct))}%`).bg(t[pctColor(l.pct)])))
       .when(!this.collapsed || slim, (el) => el.child(div().flex_none().text_color(t[pctColor(l.pct)]).child(`${Math.round(l.pct)}%`)))
       .when(!this.collapsed && !slim && Boolean(l.resets) && !l.sameReset, (el) => el.child(div().flex_none().text_color(t.dim).child(short(l.resets))));
+    // An API-key row: `today $4.20  ▂▅▃▇▂▆█  7d $31.80`, a bar per day (oldest
+    // first, today brightest) across the spare width. Collapsed: the bars alone,
+    // the full width.
+    const week = lastWeek();
+    const spend = (s, id) => {
+      const days = week.map((k) => s.days[k] ?? { c: 0, t: 0, n: 0 });
+      const today = days[6], total = days.reduce((a, d) => a + d.c, 0);
+      const top = Math.max(...days.map((d) => d.c));
+      // The bars share the row's width; a day without spend is a 2px track.
+      const spark = h_flex().id(`${id}-spark`).flex_1().min_w(0).h(10).gap(3).items_end().children(days.map((d, i) =>
+        div().flex_1().min_w(2).rounded(1).h(top > 0 && d.c > 0 ? Math.max(3, Math.round((d.c / top) * 10)) : 2)
+          .bg(!(d.c > 0) ? t.input : i === 6 ? t.foreground : t.dim)));
+      const fig = (label, c) => h_flex().flex_none().gap(4).items_center()
+        .child(div().text_color(t.dim).child(label)).child(div().text_color(t.foreground).child(dollars(c)));
+      if (this.collapsed && !slim) return h_flex().w_full().items_center().child(spark);
+      return h_flex().w_full().gap(10).items_center().text_size(11)
+        .child(fig("today", today.c))
+        .child(spark)
+        .child(fig("7d", total));
+    };
+    const spendTip = (s) => {
+      const days = week.map((k) => s.days[k] ?? { c: 0, t: 0, n: 0 });
+      const sum = (f) => days.reduce((a, d) => a + f(d), 0);
+      return [`${s.name} (${s.tip}, API key via ${s.host}), as of ${ago(s.at)}`,
+        `Today: ${dollars(days[6].c)} (${tokens(days[6].t)} tokens, ${days[6].n} replies)`,
+        `Last 7 days: ${dollars(sum((d) => d.c))} (${tokens(sum((d) => d.t))} tokens)`,
+        "Estimated from list prices"].join("\n");
+    };
     const row = (s) => {
-      const limits = s.limits.map(live);
+      const limits = (s.limits ?? []).map(live);
       const id = s.key.replace(/[^A-Za-z0-9]/g, "-");
-      const tip = [`${s.name} (${s.tip}), as of ${ago(s.at)}`,
+      const tip = s.days ? spendTip(s) : [`${s.name} (${s.tip}), as of ${ago(s.at)}`,
         ...limits.map((l) => `${l.label}: ${Math.round(l.pct)}%${l.resets ? `, resets in ${until(l.resets)}` : ""}`)].join("\n");
-      const bars = h_flex().w_full().gap(10).children(limits.map((l, i) => gauge(l, `usage-${id}-${i}`)));
+      const bars = s.days ? spend(s, `usage-${id}`) : h_flex().w_full().gap(10).children(limits.map((l, i) => gauge(l, `usage-${id}-${i}`)));
       if (this.collapsed || slim) {
         return h_flex().id(`usage-${id}`).flex_none().h(20).px(8).gap(8).items_center().rounded(7).hover((st) => st.bg(t.hover)).tooltip(tip)
           .child(glyph(s)).child(div().flex_1().min_w(0).child(bars));
