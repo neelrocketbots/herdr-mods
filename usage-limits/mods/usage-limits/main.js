@@ -351,7 +351,7 @@ export default class UsageLimits extends View {
     // Each named with the command that opens it: "Claude Max · claude2".
     const cmdOf = (s) => s.cmd ?? (s.key.startsWith("claude:") ? folderCmd(s.key.slice(7)) : "");
     const rows = Object.values(this.rows).filter((s) => s.limits?.length || s.days)
-      .sort((a, b) => (a.icon === b.icon ? a.key.localeCompare(b.key) : a.icon === "claude" ? -1 : 1))
+      .sort((a, b) => (a.icon === b.icon ? a.key.localeCompare(b.key, undefined, { numeric: true }) : a.icon === "claude" ? -1 : 1))
       .map((s) => (cmdOf(s) ? { ...s, title: s.name, command: cmdOf(s), name: `${s.name} · ${cmdOf(s)}` } : s));
     // `5h ━── 8% 4h`: label, a bar sharing the row's width, the %, the
     // countdown. Collapsed: the bar alone.
