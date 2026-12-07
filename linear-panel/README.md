@@ -14,6 +14,10 @@ unread notifications.
   assignee and PRs.
 - **Inbox**: your notifications, unread first.
 
+A filter box under the tabs narrows each tab's list as you type: every word
+must appear in the issue's ID, title, description, state, assignee or project
+(Inbox: the person, issue or comment). Each tab keeps its own filter.
+
 ⌘⇧P has an entry per tab.
 
 ## Install

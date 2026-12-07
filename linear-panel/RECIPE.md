@@ -25,6 +25,19 @@ focused branch belongs to, and your Linear notifications.
   ("mentioned you", "commented", "posted a project update"), age; the issue or
   project; the comment's first 160 characters, `dim`.
 
+- Filter box (core.js `makeFilters`, `filterFor`, `filterBox`, `matches`): under
+  the tabs, 32px, 8px corners, 10px side margin, `border` (`accent` while
+  typing), a 14px `search.svg` magnifier (`dim`, `foreground` while filtering),
+  12.5px text, × to clear. One input per tab, made in `init` (Herdr makes
+  inputs only there), each with its own placeholder and text. A match: every
+  space-separated word, case-insensitive, appears in one of the fields.
+  While filtering, folded groups open, counts are of matches, and no match
+  says "Nothing matches “…”".
+  Fields: ID, title, description (the first 2,000 characters, fetched with
+  the Mine and Project lists), state, assignee, project, linked PR numbers;
+  Inbox: actor, what, subject, comment. The Project card and chips hide while
+  filtering.
+
 ## How it behaves
 
 - Data (linear.js, one GraphQL request each): `viewer.assignedIssues` (open

@@ -24,7 +24,7 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, run, theme, spaces, checking, props, nextCommand } from "herdr";
 import { panelSlot, showPanel, registerPanel, openUrl, ago, loadJSON, saveJSON, setSharedIfChanged, paused, resumeDue,
-  panelFrame, panelHeader, panelTitle, refreshControls, scrollList, foldHeader, row } from "./core.js";
+  panelFrame, panelHeader, panelTitle, refreshControls, scrollList, foldHeader, row, makeFilters, filterFor, filterBox, matches } from "./core.js";
 
 const PR_FIELDS = `number title url isDraft updatedAt headRefName reviewDecision mergeable additions deletions
   repository { nameWithOwner } author { login }`;
@@ -74,6 +74,10 @@ const SEVERITY = [["CRITICAL", "Critical", "ansi1"], ["HIGH", "High", "ansi1"], 
 const SUBS = { prs: [["needs", "Needs you"], ["review", "Review"], ["mine", "Mine"]],
   issues: [["assigned", "Assigned"], ["mentioned", "Mentioned"], ["created", "Created"]],
   actions: [["runs", "Runs"], ["alerts", "Alerts"]] };
+// Each sub-tab's filter placeholder.
+const PLACEHOLDER = { needs: "Filter PRs that need you", review: "Filter PRs waiting on your review", mine: "Filter your PRs by title, repo or branch",
+  assigned: "Filter issues assigned to you", mentioned: "Filter issues that mention you", created: "Filter issues you opened",
+  runs: "Filter runs by workflow, branch or repo", alerts: "Filter alerts by package, summary or repo" };
 const FAILED = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE"]);
 
 const short = (repo) => repo.split("/")[1];
@@ -138,6 +142,7 @@ export default class GitHubPanel extends View {
     this.at = 0;
     this.view = { parent: "prs", sub: { prs: "needs", issues: "assigned", actions: "runs" } };
     this.expanded = new Set();
+    makeFilters(this, PLACEHOLDER);
     this.shown = false;
     if (checking()) return;
     registerPanel("prs");
@@ -361,24 +366,34 @@ export default class GitHubPanel extends View {
     return h_flex().flex_none().px(10).pt(8).pb(3).gap(6).text_size(11.5).text_color(t.dim).child(label).when(n != null, (el) => el.child(String(n)));
   }
 
+  // Folded groups open while filtering.
   fold(t, key, label, rows) {
     if (!rows.length) return [];
-    const open = this.expanded.has(key);
+    const open = Boolean(this.query) || this.expanded.has(key);
     return [foldHeader(t, `fold-${key}`, open, `${label} (${rows.length})`, this.expanded, key).py(6).rounded(7), ...(open ? rows : [])];
   }
 
   body(t) {
+    const out = this.list(t);
+    if (this.query && !out.rows.length && (this.data || this.alerts)) out.empty = `Nothing matches “${this.query.trim()}”`;
+    return out;
+  }
+
+  list(t) {
     const d = this.data, { parent } = this.view, sub = this.view.sub[parent];
     if (!d) return { rows: [], empty: this.loading ? "Loading from GitHub…" : "" };
+    // The filter: every word somewhere in the item.
+    const q = this.query;
+    const pr = (p) => matches(q, p.title, `#${p.number}`, p.repo, p.branch, p.author, p.team);
     if (parent === "prs") {
       if (sub === "needs") {
-        const { own, asked, rest } = this.needs();
+        const n = this.needs(), own = n.own.filter(pr), asked = n.asked.filter(pr), rest = n.rest.filter(pr);
         const rows = [...(own.length ? [this.heading(t, "Your PRs"), ...own.map((p) => this.prRow(p, t, { reason: needsYou(p) }))] : []),
           ...(asked.length ? [this.heading(t, "Review requested"), ...asked.map((p) => this.prRow(p, t, { review: true }))] : []),
           ...this.fold(t, "needs:rest", "Waiting on others", rest.map((p) => this.prRow(p, t)))];
         return { rows, empty: "Nothing needs you" };
       }
-      const review = sub === "review", list = review ? d.review : d.mine;
+      const review = sub === "review", list = (review ? d.review : d.mine).filter(pr);
       const main = [], bots = [], old = [];
       for (const p of list) (review && isBot(p.author) ? bots : stale(p) ? old : main).push(p);
       return { rows: [...main.map((p) => this.prRow(p, t, { review })), ...this.fold(t, `${sub}:bots`, "Bots", bots.map((p) => this.prRow(p, t, { review }))),
@@ -386,12 +401,13 @@ export default class GitHubPanel extends View {
         empty: review ? "Nothing waiting on your review" : "No open pull requests" };
     }
     if (parent === "issues") {
-      const list = d[sub] ?? [];
+      const list = (d[sub] ?? []).filter((i) => matches(q, i.title, `#${i.number}`, i.repo, i.author, i.labels.map((l) => l.name)));
       return { rows: list.map((i) => this.issueRow(i, t, sub !== "created")), empty: { assigned: "No open issues assigned to you", mentioned: "No open issues mentioning you", created: "No open issues you opened" }[sub] };
     }
     if (sub === "runs") {
       // Runs on PRs idle for STALE_DAYS fold away and don't count.
-      const recent = (old) => d.mine.filter((p) => stale(p) === old).flatMap((p) => p.runs ?? []).sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated));
+      const recent = (old) => d.mine.filter((p) => stale(p) === old).flatMap((p) => p.runs ?? [])
+        .filter((r) => matches(q, r.name, r.branch, r.repo, `#${r.pr}`)).sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated));
       const runs = recent(false), older = recent(true);
       const by = (s) => runs.filter((r) => runState(r) === s);
       const failing = by("failing"), running = by("running"), passed = [...by("passed"), ...by("other")];
@@ -401,7 +417,8 @@ export default class GitHubPanel extends View {
         ...this.fold(t, "runs:older", `PRs idle for ${STALE_DAYS}+ days`, older.map((r) => this.runRow(r, t)))], empty: "No GitHub Actions runs on your open PRs" };
     }
     if (!this.alerts) return { rows: [], empty: this.alertsLoading ? "Loading Dependabot alerts…" : "" };
-    const all = this.alerts.repos.flatMap((r) => r.alerts.map((a) => ({ a, repo: r.repo })));
+    const all = this.alerts.repos.flatMap((r) => r.alerts.map((a) => ({ a, repo: r.repo })))
+      .filter(({ a, repo }) => matches(q, a.pkg, a.summary, repo, a.ecosystem));
     const rows = [];
     for (const [sev, label, color] of SEVERITY) {
       const list = all.filter((x) => x.a.severity === sev);
@@ -410,7 +427,7 @@ export default class GitHubPanel extends View {
       if (sev === "LOW") rows.push(...this.fold(t, "alerts:low", label, shown));
       else rows.push(this.heading(t, label, list.length), ...shown);
     }
-    const more = this.alerts.repos.filter((r) => r.total > r.alerts.length);
+    const more = q ? [] : this.alerts.repos.filter((r) => r.total > r.alerts.length);
     return { rows: [...rows, ...more.map((r) => div().px(10).py(6).text_size(11.5).text_color(t.dim).child(`${short(r.repo)}: ${r.total - r.alerts.length} more on GitHub`))],
       empty: `No open Dependabot alerts in ${this.alerts.repos.map((r) => short(r.repo)).join(", ") || "your PRs' repos"}` };
   }
@@ -440,6 +457,7 @@ export default class GitHubPanel extends View {
       .hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => this.setView(cx, parent, id))
       .child(label).when(subCount[id] != null, (el) => el.child(div().text_size(10.5).text_color(t.dim).child(String(subCount[id]))));
+    const filter = filterFor(this, sub);
     const { rows, empty } = this.body(t);
     const busy = this.loading || this.alertsLoading;
     // bare: embedded in a layout's sheet (Herdr 0.1.19+): no frame or rules, a 32px header.
@@ -452,7 +470,8 @@ export default class GitHubPanel extends View {
           (_e, cx) => { this.refresh(cx); if (parent === "actions" && sub === "alerts") this.maybeAlerts(cx, true); })))
       .child(h_flex().h(30).flex_none().px(14).gap(16).items_center()
         .child(parentTab("prs", "PRs")).child(parentTab("issues", "Issues")).child(parentTab("actions", "Actions")))
-      .child(h_flex().flex_none().px(10).pt(4).pb(6).gap(4).children(SUBS[parent].map(subTab)))
+      .child(h_flex().flex_none().px(10).pt(4).pb(2).gap(4).children(SUBS[parent].map(subTab)))
+      .child(filterBox(t, `pr-filter-${sub}`, filter, this, "mods/pr-inbox/search.svg"))
       .when(Boolean(this.error), (el) => el.child(div().px(14).py(6).text_size(12).text_color(t.ansi1).child(this.error)))
       .child(scrollList(t, "pr-list", rows, empty ?? ""));
   }

@@ -24,7 +24,8 @@ import { exec, run, theme, setShared, checking, props, nextCommand } from "herdr
 import { linearId, projectSlug, projectStatus, myIssues, projectDetail, notifications, describe, NoLinearKey, STATUS_COLOR, KEYCHAIN } from "./linear.js";
 import { readSettings, linearOf } from "./editor.js";
 import { panelSlot, showPanel, registerPanel, focusedContext, spaceAt, openUrl, ago as agoMo, loadJSON, saveJSON, setSharedIfChanged,
-  paused, resumeDue, panelFrame, panelHeader, panelTitle, refreshControls, scrollList, foldHeader, row, chip, actionButton } from "./core.js";
+  paused, resumeDue, panelFrame, panelHeader, panelTitle, refreshControls, scrollList, foldHeader, row, chip, actionButton,
+  makeFilters, filterFor, filterBox, matches } from "./core.js";
 
 const SHOWN_MS = 2 * 60_000;
 const HIDDEN_MS = 5 * 60_000;   // inbox only, for the unread count
@@ -60,6 +61,9 @@ export default class LinearPanel extends View {
     this.error = null;
     this.noKey = false;
     this.expanded = new Set();
+    makeFilters(this, { mine: "Filter my issues by ID, title or description",
+      project: "Filter the project's issues by ID, title, description or person",
+      inbox: "Filter notifications by person, issue or comment" });
     this.trees = { cwd: null, at: 0, repo: false, byId: new Map() }; // focused repo: issue ID -> worktree path
     this.prefixes = [];
     this.shown = false;
@@ -204,13 +208,15 @@ export default class LinearPanel extends View {
         .child(div().flex_1()));
   }
 
-  // Issues grouped by status type, with Backlog and Done folded.
+  // Issues grouped by status type, with Backlog and Done folded. Filtering:
+  // only matching issues, every group open.
   groups(list, t, scope, opts) {
-    const out = [];
+    const out = [], q = this.query;
     for (const [type, label] of GROUPS) {
-      const items = list.filter((i) => i.type === type).sort(byPriority);
+      const items = list.filter((i) => i.type === type && matches(q, i.id, i.title, i.desc, i.state, i.assignee, i.project,
+        (i.prs ?? []).map((p) => `#${p.number}`))).sort(byPriority);
       if (!items.length) continue;
-      const k = `${scope}:${type}`, open = FOLDED.has(type) ? this.expanded.has(k) : !this.expanded.has(k);
+      const k = `${scope}:${type}`, open = q ? true : FOLDED.has(type) ? this.expanded.has(k) : !this.expanded.has(k);
       out.push(foldHeader(t, `lg-${k}`, open, `${label}  ${items.length}`, this.expanded, k).pt(8).pb(3));
       if (open) out.push(...items.map((i) => this.issueRow(i, t, opts)));
     }
@@ -284,19 +290,23 @@ export default class LinearPanel extends View {
       .hover((s) => s.text_color(t.foreground))
       .on_click((_e, cx) => { this.tab = id; this.tick(cx); cx.notify(); })
       .child(label).when(n !== null && n !== undefined, (el) => el.child(div().text_size(11).text_color(t.dim).child(String(n))));
+    const filter = filterFor(this, tab);
     let rows = [], empty = "";
     if (tab === "mine") {
       rows = this.mine ? this.groups(this.mine.list, t, "mine", { project: true }) : [];
       empty = this.mine ? "No open issues assigned to you" : this.loading.has("mine") ? "Loading your issues…" : "";
     } else if (tab === "project") {
       const p = proj?.data;
-      rows = p ? [this.projectHead(p, t), ...this.resources(p, t), ...this.groups(p.issues, t, `project:${slug}`, { project: false, assignee: true })] : [];
+      // Filtering: the matching issues only, without the project card and chips.
+      rows = p ? [...(this.query ? [] : [this.projectHead(p, t), ...this.resources(p, t)]),
+        ...this.groups(p.issues, t, `project:${slug}`, { project: false, assignee: true })] : [];
       empty = proj && !p ? `No Linear project whose URL ends in ${slug}` : "Loading the project…";
     } else {
-      const list = this.inbox?.list ?? [];
+      const list = (this.inbox?.list ?? []).filter((n) => matches(this.query, n.actor, n.what, n.subject, n.comment));
       rows = [...list.filter((n) => !n.read), ...list.filter((n) => n.read)].map((n) => this.inboxRow(n, t));
       empty = this.inbox ? "No notifications" : this.loading.has("inbox") ? "Loading notifications…" : "";
     }
+    if (this.query && !rows.length && (tab !== "project" || proj?.data)) empty = `Nothing matches “${this.query.trim()}”`;
     const at = tab === "mine" ? this.mine?.at : tab === "inbox" ? this.inbox?.at : proj?.at;
     const busy = this.loading.size > 0;
     const bare = props()?.bare === true;
@@ -311,6 +321,7 @@ export default class LinearPanel extends View {
         .child(tabButton("mine", "Mine", this.mine ? open : null))
         .when(Boolean(slug), (el) => el.child(tabButton("project", "Project", proj?.data ? `${Math.round((proj.data.progress ?? 0) * 100)}%` : null)))
         .child(tabButton("inbox", "Inbox", this.inbox ? unread : null)))
+      .when(!this.noKey, (el) => el.child(filterBox(t, `lp-filter-${tab}`, filter, this, "mods/linear-panel/search.svg")))
       .when(this.noKey, (el) => el.child(div().px(14).py(10).text_size(12).text_color(t.muted)
         .child(`No Linear API key. Make a personal key in Linear (Settings › Account › Security & access), then run: security add-generic-password -a "$USER" -s ${KEYCHAIN} -w`)))
       .when(Boolean(this.error) && !this.noKey, (el) => el.child(div().px(14).py(8).text_size(12).text_color(t.ansi1).child(this.error)))
