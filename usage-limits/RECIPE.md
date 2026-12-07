@@ -47,7 +47,8 @@ shown as a small gauge with its reset time, like a Claude Code status line.
   - A model's weekly limit hides its countdown when it resets with `7d`.
   - Tooltip: the account and folder, "as of 3m ago", then each limit in full
     ("7-day Fable: 2%, resets in 5d 4h").
-- Claude accounts first (by name), then Codex. No data at all: "No usage yet:
+- Claude accounts first (by folder, numbers in order: `.claude2` before
+  `.claude10`), then Codex. No data at all: "No usage yet:
   sign in to Claude Code or Codex".
 
 ## How it behaves

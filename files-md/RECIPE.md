@@ -3,7 +3,8 @@
 Herdr's Files panel with a few additions. Markdown files open rendered, with a
 Source toggle, instead of as raw text. Ctrl/Cmd-clicking a file path in a
 terminal opens it here, at its line. Long lines wrap (a Wrap toggle). Every
-file you open gets an "Open in <editor>" button for your own editor. Everything else (the lazy tree of the
+file you open gets an "Open in <editor>" button for your own editor; on the file
+list it opens the project folder. Everything else (the lazy tree of the
 focused terminal's folder, git marks, read-only previews with syntax colors)
 works as in Herdr's panel.
 
@@ -17,7 +18,8 @@ works as in Herdr's panel.
   name or the open file's path, right-aligned in 12px `dim`. For a markdown
   file a "Source" / "Preview" button follows, then "Wrap" (in the editor view;
   on `selected` while wrapping), then the open-in-browser icon for browser files,
-  then the open-in-editor icon. The text buttons are 12px `muted` on `chrome`
+  then the open-in-editor icon (also on the file list, where it opens the
+  folder: "Open project in <editor>", else "Open file in <editor>"). The text buttons are 12px `muted` on `chrome`
   with 6px corners, and turn `hover` with `foreground` text on hover.
 - The tree: 28px rows indented 18px per level, 12px chevrons, 14px folder and
   file icons, the name, and a git mark on the right: `A` in `ansi2`, `D` or `U`

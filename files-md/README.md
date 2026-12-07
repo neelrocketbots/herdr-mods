@@ -8,7 +8,8 @@ Herdr's Files panel, plus:
 - **Cmd-click a file path in a terminal** (`src/app.ts:42`) to open it here at
   that line.
 - **Wrap** for long lines.
-- **Open in editor** and **Open in browser** buttons, with the apps' icons.
+- **Open in editor** (the file, or the project from the file list) and **Open in
+  browser** buttons, with the apps' icons.
 
 ![The Files panel showing rendered markdown](screenshot.png)
 
