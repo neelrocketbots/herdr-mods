@@ -352,7 +352,7 @@ export default class UsageLimits extends View {
     const cmdOf = (s) => s.cmd ?? (s.key.startsWith("claude:") ? folderCmd(s.key.slice(7)) : "");
     const rows = Object.values(this.rows).filter((s) => s.limits?.length || s.days)
       .sort((a, b) => (a.icon === b.icon ? a.key.localeCompare(b.key) : a.icon === "claude" ? -1 : 1))
-      .map((s) => (cmdOf(s) ? { ...s, name: `${s.name} · ${cmdOf(s)}` } : s));
+      .map((s) => (cmdOf(s) ? { ...s, title: s.name, command: cmdOf(s), name: `${s.name} · ${cmdOf(s)}` } : s));
     // `5h ━── 8% 4h`: label, a bar sharing the row's width, the %, the
     // countdown. Collapsed: the bar alone.
     const slim = layoutOptions().usage === "slim";
@@ -403,7 +403,10 @@ export default class UsageLimits extends View {
       return v_flex().id(`usage-${id}`).flex_none().px(8).py(4).gap(3).rounded(7).hover((st) => st.bg(t.hover)).tooltip(tip)
         .child(h_flex().gap(8).items_center()
           .child(glyph(s))
-          .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(s.name)))
+          .child(h_flex().flex_1().min_w(0).items_center().text_size(12.5)
+            .child(div().min_w(0).truncate().text_color(t.foreground).child(s.title ?? s.name))
+            // The command a shade dimmer than the plan.
+            .when(Boolean(s.command), (el) => el.child(div().flex_none().ml(5).text_color(t.muted).child(`· ${s.command}`)))))
         .child(bars);
     };
     return v_flex().id("usage-limits").w_full().bg(t.chrome).text_color(t.foreground)

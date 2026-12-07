@@ -24,7 +24,7 @@ shown as a small gauge with its reset time, like a Claude Code status line.
     `claude_` ("claude_team": "Claude Team"); none yet: "Claude". (The
     Keychain's `subscriptionType` is only as new as the last login, so it's not
     used.) Two rows with the same name:
-    Every name ends " · <command>": the alias that opens the folder, found by
+    Every name ends " · <command>" in `muted`: the alias that opens the folder, found by
     `alias <name>=["']CLAUDE_CONFIG_DIR=<folder> claude` lines in `~/.zshrc`,
     `~/.zprofile`, `~/.zshenv`, `~/.bashrc`, `~/.bash_profile`, `~/.aliases`
     (`~` and `$HOME` expanded); none: the folder name without its dot
