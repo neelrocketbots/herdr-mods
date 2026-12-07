@@ -24,7 +24,20 @@ shown as a small gauge with its reset time, like a Claude Code status line.
     `claude_` ("claude_team": "Claude Team"); none yet: "Claude". (The
     Keychain's `subscriptionType` is only as new as the last login, so it's not
     used.) Two rows with the same name:
-    the later folder's gets " · <folder suffix>" ("Claude Max · 2"). Then "Codex".
+    Every name ends " · <command>": the alias that opens the folder, found by
+    `alias <name>=["']CLAUDE_CONFIG_DIR=<folder> claude` lines in `~/.zshrc`,
+    `~/.zprofile`, `~/.zshenv`, `~/.bashrc`, `~/.bash_profile`, `~/.aliases`
+    (`~` and `$HOME` expanded); none: the folder name without its dot
+    (`claude`, `claude2`). Then "Codex · codex".
+  - API-key folders: settings.json sets `env.ANTHROPIC_API_KEY`,
+    `env.ANTHROPIC_AUTH_TOKEN` or `apiKeyHelper` (`jq` prints only the
+    `ANTHROPIC_BASE_URL` host). Named "API key · <command>" on a slate
+    (#64748b) tile. Line two, 11px: "today" in `dim` and its $ in
+    `foreground`, then 7 bars sharing the spare width, 3px apart, up to 10px
+    tall by the day's share of the week's top day (today in `foreground`,
+    others `dim`; a day without spend a 2px `input` track), then "7d" and the
+    total. Collapsed: the bars alone, full width. Tooltip: host, today's $ / tokens /
+    replies, the 7-day $ and tokens, "Estimated from list prices".
   - Line two, full width: a gauge per limit, sharing the width equally, 10px
     apart, 11px text: the short name in `dim` (`5h`, `7d`, a model's weekly
     limit as 3 letters: `fbl` for Fable, `ops` for Opus), a 3px bar on `input`
@@ -51,6 +64,15 @@ shown as a small gauge with its reset time, like a Claude Code status line.
   only the JSON and the HTTP status. `limits[]` maps: `session` to 5h,
   `weekly_all` to 7d, `weekly_scoped` to its `scope.model.display_name`. A 429
   waits 15 minutes; other failures keep the last answer.
+- API-key folders, same poll: `find` the folder's `projects/**/*.jsonl` from
+  the last 8 days, `jq -R 'fromjson?'` keeps assistant lines with usage, one
+  per `message.id` (Claude Code repeats a message's usage on each content
+  block's line), summed per UTC hour, model and `usage.speed`. The mod buckets
+  hours into local days and prices them: $/MTok input, output, cache read for
+  Fable 5.2 8/40/0.2, other Fable 10/50/1, Opus 5.5 4/20/0.2, other Opus
+  5/25/0.5, Sonnet 5.5 2/10/0.1, Sonnet 5 2/10/0.2, other Sonnet 3/15/0.3,
+  Haiku 5.5 0.1/0.5/0.01, other Haiku 1/5/0.1; cache writes 1.25x input (2x for
+  1-hour), fast mode 2x; unknown models $0.
 - Codex: the 5 newest `.jsonl` files from the last 8 days in
   `~/.codex/sessions`, the last line with `"rate_limits":{` in the newest that
   has one, parsed only when that file changed. `primary` / `secondary` windows
@@ -74,7 +96,7 @@ shown as a small gauge with its reset time, like a Claude Code status line.
   { "block": "usage" } }`, `size.px` 62 to start.
 - herdr: `exec`, `home`, `theme`, `run` (`layout.resize`), `props`,
   `checking`, `knownAgents` (icons); gpui-kit `svg`, `image`.
-- Programs: `sh`, `security`, `plutil`, `shasum`, `curl`, `find`, `grep`, `stat`.
+- Programs: `sh`, `security`, `plutil`, `shasum`, `curl`, `find`, `grep`, `stat`, `sed`, `jq`.
 - Files: `core.js` (caching, pausing while the window is hidden; an identical
   copy of quick-links').
 
