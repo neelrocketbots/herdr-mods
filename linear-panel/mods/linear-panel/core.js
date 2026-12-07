@@ -2,8 +2,8 @@
 // linear-panel, usage-limits): layout and panel lookups, context, cached state,
 // links, times, and the side panels' building blocks. Each mod keeps an
 // identical copy (mods can't import across folders; scripts/check.sh checks).
-import { div } from "gpui-kit";
-import { v_flex, h_flex, Scrollbar } from "gpui-base";
+import { div, svg } from "gpui-kit";
+import { v_flex, h_flex, Scrollbar, InputState, Input } from "gpui-base";
 import { exec, run, layout, shared, setShared, window, focused, panes, spaces } from "herdr";
 
 const find = (n, id) => !n || typeof n !== "object" ? null : n.id === id ? n : (n.children ?? []).reduce((f, c) => f ?? find(c, id), null);
@@ -143,3 +143,42 @@ export const chip = (t, id) => h_flex().id(id).flex_none().h(22).px(7).gap(5).it
 export const actionButton = (t, id, child, onClick, hover = t.foreground) => div().id(id).flex_none().px(5).py(1).rounded(5)
   .text_size(11).text_color(t.dim).hover((s) => s.bg(t.raised).text_color(hover))
   .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); }).child(child);
+
+// List filters: one per tab, each with its own placeholder and text.
+// makeFilters(view, { key: placeholder }) in init (Herdr makes inputs only
+// there); filterFor(view, key) in render picks the tab's and sets view.query
+// to its text. Typing re-renders (view.typing while focused).
+// matches(query, ...fields): every word of the query is in one of the fields,
+// any case.
+export function makeFilters(view, placeholders) {
+  view.filters = {};
+  for (const [key, placeholder] of Object.entries(placeholders)) {
+    const f = view.filters[key] = { query: "", input: InputState.new({ placeholder }) };
+    f.input.on("change", (_e, cx) => { f.query = f.input.value(); cx.notify(); });
+    f.input.on("focus", (_e, cx) => { view.typing = true; cx.notify(); });
+    f.input.on("blur", (_e, cx) => { view.typing = false; cx.notify(); });
+  }
+}
+export function filterFor(view, key) {
+  const f = view.filters[key];
+  view.query = f.query;
+  return f;
+}
+export function matches(query, ...fields) {
+  const words = (query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const text = fields.flat().filter((f) => f != null && f !== "").join("\n").toLowerCase();
+  return words.every((w) => text.includes(w));
+}
+
+// The filter box: a 32px input after a 14px magnifier (`icon`, the mod's
+// search.svg), accent border while typing, × to clear.
+export function filterBox(t, id, f, view, icon) {
+  return h_flex().id(id).flex_none().mx(10).my(6).h(32).pl(10).pr(5).gap(7).items_center().rounded(8).border_1()
+    .border_color(view.typing ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .child(svg(icon).size(14).flex_none().text_color(view.query ? t.foreground : t.dim))
+    .child(div().flex_1().min_w(0).h_full().child(Input.new(f.input).h_full().text_size(12.5).text_color(t.foreground)))
+    .when(Boolean(view.query), (el) => el.child(div().id(`${id}-clear`).flex_none().px(6).py(1).rounded(5).cursor_pointer()
+      .text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip("Clear the filter")
+      .on_click((_e, cx) => { f.input.set_value(""); f.query = ""; view.query = ""; cx.notify(); }).child("×")));
+}

@@ -26,6 +26,19 @@ repo: PRs, Issues and Actions, each with sub-tabs. Read only.
   Running 1, Critical/High/Moderate; folds: Waiting on others, Bots, No
   activity for 30+ days, Passed, PRs idle for 30+ days, Low.
 
+- Filter box (core.js `makeFilters`, `filterFor`, `filterBox`, `matches`): under
+  the tabs, 32px, 8px corners, 10px side margin, `border` (`accent` while
+  typing), a 14px `search.svg` magnifier (`dim`, `foreground` while filtering),
+  12.5px text, × to clear. One input per tab, made in `init` (Herdr makes
+  inputs only there), each with its own placeholder and text. A match: every
+  space-separated word, case-insensitive, appears in one of the fields.
+  While filtering, folded groups open, counts are of matches, and no match
+  says "Nothing matches “…”".
+  Fields: PRs title, `#number`, repo, branch, author, team; issues title,
+  `#number`, repo, author, labels; runs name, branch, repo, `#pr`; alerts
+  package, summary, repo, ecosystem. "N more on GitHub" lines hide while
+  filtering.
+
 ## How it behaves
 
 - Refresh: one `gh api graphql` with `viewer`, `mine` and `review` PR searches

@@ -19,7 +19,9 @@ what needs you.
   - *Alerts*: Dependabot alerts in your PRs' repos, by severity.
 
 Click a PR to go to its branch's space, else GitHub. Bots and anything idle
-30+ days fold away. ⌘⇧P has an entry per tab.
+30+ days fold away. A filter box under the sub-tabs narrows the list as you
+type (title, `#number`, repo, branch, author, labels; runs by workflow and
+branch; alerts by package); each sub-tab keeps its own. ⌘⇧P has an entry per tab.
 
 ## Install
 

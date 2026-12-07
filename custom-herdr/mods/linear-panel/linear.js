@@ -168,11 +168,14 @@ export function describe(s) {
 // The Linear panel's data, each one request:
 // your open assigned issues; a project (by slugId) with milestones, its
 // links and documents, and its issues (assignee, linked GitHub PRs); your notifications.
+// An issue's description, for the panel's filter: its first 2,000 characters.
+const desc = (n) => (n.description ?? "").slice(0, 2000);
+
 export async function myIssues() {
   const { data, errors } = await graphql(`query { viewer { assignedIssues(first: 100, orderBy: updatedAt,
-    filter: { state: { type: { nin: ["completed", "canceled"] } } }) { nodes { ${FIELDS} updatedAt team { key } } } } }`);
+    filter: { state: { type: { nin: ["completed", "canceled"] } } }) { nodes { ${FIELDS} description updatedAt team { key } } } } }`);
   if (!data) throw new Error(errors[0]?.message ?? "Linear request failed");
-  return data.viewer.assignedIssues.nodes.map((n) => ({ ...pack(n), updated: n.updatedAt, team: n.team?.key ?? null }));
+  return data.viewer.assignedIssues.nodes.map((n) => ({ ...pack(n), desc: desc(n), updated: n.updatedAt, team: n.team?.key ?? null }));
 }
 
 const prsOf = (n) => (n.attachments?.nodes ?? []).map((a) => a.url?.match(/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/))
@@ -183,7 +186,7 @@ export async function projectDetail(slugId) {
     projectMilestones { nodes { name targetDate progress } }
     documents(first: 50) { nodes { id title url updatedAt creator { displayName } } }
     externalLinks(first: 30) { nodes { id label url sortOrder } }
-    issues(first: 150, orderBy: updatedAt) { nodes { ${FIELDS} attachments(first: 5) { nodes { url } } } } } }`);
+    issues(first: 150, orderBy: updatedAt) { nodes { ${FIELDS} description attachments(first: 5) { nodes { url } } } } } }`);
   if (!data?.project) throw new Error(errors[0]?.message ?? "Linear project not found");
   const p = data.project;
   return { ...packProject(p),
@@ -194,7 +197,7 @@ export async function projectDetail(slugId) {
       .map((l) => ({ id: l.id, title: l.label || l.url, url: l.url })),
     docs: (p.documents?.nodes ?? []).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
       .map((d) => ({ id: d.id, title: d.title, url: d.url, updated: d.updatedAt, by: d.creator?.displayName ?? null })),
-    issues: p.issues.nodes.map((n) => ({ ...pack(n), prs: prsOf(n) })) };
+    issues: p.issues.nodes.map((n) => ({ ...pack(n), desc: desc(n), prs: prsOf(n) })) };
 }
 
 const NOTE_WORDS = { issueCommentMention: "mentioned you", issueMention: "mentioned you", issueNewComment: "commented",
