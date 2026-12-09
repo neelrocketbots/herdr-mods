@@ -24,7 +24,7 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, run, theme, spaces, checking, props, nextCommand } from "herdr";
 import { panelSlot, showPanel, registerPanel, openUrl, ago, loadJSON, saveJSON, setSharedIfChanged, paused, resumeDue,
-  panelFrame, panelHeader, panelTitle, refreshControls, scrollList, foldHeader, row, makeFilters, filterFor, filterBox, matches } from "./core.js";
+  panelFrame, panelHeader, panelTitle, refreshControls, scrollList, foldHeader, row, makeFilters, filterFor, filterBox, matches, copyButton } from "./core.js";
 
 const PR_FIELDS = `number title url isDraft updatedAt headRefName reviewDecision mergeable additions deletions
   repository { nameWithOwner } author { login }`;
@@ -274,8 +274,11 @@ export default class GitHubPanel extends View {
   }
 
   // A row: an icon, the title, things on the right; a dim line under it.
-  item(t, id, { icon, iconColor, title, right = [], meta = [], onClick, tip }) {
+  // copy: the ID to copy (#123); its icon follows meta[0] and shows on hover.
+  item(t, id, { icon, iconColor, title, right = [], meta = [], onClick, tip, copy }) {
+    if (copy) meta = [meta[0], copyButton(t, this, `${id}-cp`, copy, "pr-inbox", this.hoverId === id), ...meta.slice(1)];
     return row(t, id)
+      .on_hover((on, cx) => { const was = this.hoverId; this.hoverId = on ? id : was === id ? null : was; if (this.hoverId !== was) cx.notify(); })
       .on_click(onClick).when(Boolean(tip), (el) => el.tooltip(tip))
       .child(h_flex().gap(7).items_center()
         .child(svg(`mods/pr-inbox/${icon}.svg`).size(14).flex_none().text_color(iconColor))
@@ -304,7 +307,7 @@ export default class GitHubPanel extends View {
     if (review && pr.rereview) words.push(["re-review", "ansi3"]);
     const id = `${pr.repo}-${pr.number}`;
     return this.item(t, `pr-${id}`, {
-      icon: "pr", iconColor: pr.draft ? t.dim : t.ansi2, title: pr.title,
+      icon: "pr", iconColor: pr.draft ? t.dim : t.ansi2, title: pr.title, copy: `#${pr.number}`,
       right: [...(ci ? [div().size(7).rounded(4).flex_none().bg(t[ci[0]])] : []), this.link(t, `pr-gh-${id}`, "↗", pr.url, "Open on GitHub")],
       meta: [div().flex_none().child(`${short(pr.repo)}#${pr.number}`),
         ...(review ? [div().min_w(0).truncate().max_w(110).child(pr.author ?? "")] : []),
@@ -321,7 +324,7 @@ export default class GitHubPanel extends View {
   issueRow(i, t, by) {
     const id = `${i.repo}-${i.number}`;
     return this.item(t, `is-${id}`, {
-      icon: "issue", iconColor: t.ansi2, title: i.title,
+      icon: "issue", iconColor: t.ansi2, title: i.title, copy: `#${i.number}`,
       right: [this.link(t, `is-gh-${id}`, "↗", i.url, "Open on GitHub")],
       meta: [div().flex_none().child(`${short(i.repo)}#${i.number}`),
         ...(by && i.author ? [div().flex_none().child(`by ${i.author}`)] : []),
