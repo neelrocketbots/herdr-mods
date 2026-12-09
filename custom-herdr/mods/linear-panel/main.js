@@ -25,7 +25,7 @@ import { linearId, projectSlug, projectStatus, myIssues, projectDetail, notifica
 import { readSettings, linearOf } from "./editor.js";
 import { panelSlot, showPanel, registerPanel, focusedContext, spaceAt, openUrl, ago as agoMo, loadJSON, saveJSON, setSharedIfChanged,
   paused, resumeDue, panelFrame, panelHeader, panelTitle, refreshControls, scrollList, foldHeader, row, chip, actionButton,
-  makeFilters, filterFor, filterBox, matches } from "./core.js";
+  makeFilters, filterFor, filterBox, matches, copyButton } from "./core.js";
 
 const SHOWN_MS = 2 * 60_000;
 const HIDDEN_MS = 5 * 60_000;   // inbox only, for the unread count
@@ -189,6 +189,7 @@ export default class LinearPanel extends View {
     const action = (id, label, tip, fn) => actionButton(t, id, label, () => fn()).tooltip(tip);
     const canTree = !this.context()?.machine && this.trees.repo;
     return row(t, `li-${i.id}`)
+      .on_hover((on, cx) => { const was = this.hoverId; this.hoverId = on ? i.id : was === i.id ? null : was; if (this.hoverId !== was) cx.notify(); })
       .on_click(() => (space ? run("space.select", { id: space.id }) : openUrl(i.url)))
       .tooltip(`${d.tip}${space ? "\nClick: go to its worktree's space" : "\nClick: open in Linear"}`)
       .child(h_flex().gap(6).items_center()
@@ -199,6 +200,7 @@ export default class LinearPanel extends View {
         .child(action(`li-ln-${i.id}`, "↗", "Open in Linear", () => openUrl(i.url))))
       .child(h_flex().gap(6).items_center().overflow_hidden().text_size(11.5).text_color(t.dim)
         .child(div().flex_none().child(i.id))
+        .child(copyButton(t, this, `li-cp-${i.id}`, i.id, "linear-panel", this.hoverId === i.id))
         .child(h_flex().flex_none().gap(4).items_center().child(div().size(6).rounded(3).bg(tint)).child(i.state))
         .when(assignee, (el) => el.child(div().min_w(0).truncate().max_w(110).child(i.assignee ?? "unassigned")))
         .when(project && Boolean(i.project), (el) => el.child(div().min_w(0).truncate().child(i.project)))

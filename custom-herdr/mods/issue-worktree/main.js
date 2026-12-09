@@ -35,7 +35,7 @@ import { exec, run, props, closeOverlay, theme, checking, focused, spaces, panes
 import { prInfo, parseGitHub, CI_COLOR, CI_WORD, PR_COLOR } from "./ci.js";
 import { openInEditor, editorName, readSettings, linearOf } from "./editor.js";
 import { linearId, issueStatus, projectSlug, projectStatus, describe, STATUS_COLOR } from "./linear.js";
-import { panelSlot, registerPanel, spaceAt as spaceOf, inside, openUrl, ago, panelFrame, panelHeader, panelTitle, actionButton } from "./core.js";
+import { panelSlot, registerPanel, spaceAt as spaceOf, inside, openUrl, ago, panelFrame, panelHeader, panelTitle, actionButton, copyButton } from "./core.js";
 
 const BASE = { remote: "origin", branch: "master" };
 const LIST_MAX = 320; // px of worktree list before it scrolls (dialog)
@@ -532,6 +532,9 @@ export default class IssueWorktree extends View {
       const agent = panel ? agentIn(c.path, all) : null;
       const agentName = agent?.program?.name ?? "Agent";
       const agentWord = !agent ? "" : agent.status === "blocked" ? `${agentName} needs you` : `${agentName} ${agent.status}`;
+      // Copy icons for its issue ID and PR number, shown while the row is hovered.
+      const hovered = this.hoverPath === c.path, issueId = c.issue ? (c.status?.id ?? c.issue) : null;
+      const copy = (id, text) => copyButton(t, this, `iw-cp-${id}-${i}`, text, "issue-worktree", hovered);
       const agentColor = !agent ? null : agent.status === "blocked" ? t.blocked : agent.status === "working" ? (t.working ?? t.accent) : t.dim;
       return v_flex().id(`iw-wt-${i}`).flex_none().px(10).justify_center().rounded(7).cursor_pointer()
         .when(panel, (el) => el.py(7).gap(3)).when(!panel, (el) => el.min_h(44).py(5))
@@ -539,6 +542,7 @@ export default class IssueWorktree extends View {
         .when(confirming || Boolean(renaming), (el) => el.bg(t.raised)).when(!confirming && !renaming, (el) => el.hover((s) => s.bg(t.hover)))
         .when(working, (el) => el.opacity(0.7))
         .on_click(() => this.open(c.path))
+        .on_hover((on, cx) => { const was = this.hoverPath; this.hoverPath = on ? c.path : was === c.path ? null : was; if (this.hoverPath !== was) cx.notify(); })
         .child(h_flex().gap(6).items_center().overflow_hidden()
           // The folder, then its Linear issue's (or project's) title, dim.
           .child(h_flex().flex_1().min_w(0).gap(6).items_center()
@@ -549,14 +553,16 @@ export default class IssueWorktree extends View {
             .tooltip(`${pr.title}${ci ? ` · ${CI_WORD[ci.state]}` : ""}`)
             .on_click((_e, cx) => { cx.stop_propagation(); openUrl(prUrl); })
             .child(`#${pr.number} ${prWord}`)
-            .when(Boolean(ci), (el) => el.child(div().size(6).rounded(3).bg(t[CI_COLOR[ci.state]])))))
+            .when(Boolean(ci), (el) => el.child(div().size(6).rounded(3).bg(t[CI_COLOR[ci.state]]))))
+            .child(copy("pr", `#${pr.number}`)))
           .when(Boolean(c.status), (el) => el.child(h_flex().id(`iw-st-${i}`).flex_none().gap(4).items_center().px(5).py(1).rounded(5)
             .text_size(11).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.raised).text_color(t.foreground))
             .tooltip(`${describe(c.status).tip}${c.issue && c.status.id !== c.issue ? `\n(was ${c.issue})` : ""}`)
             .on_click((_e, cx) => { cx.stop_propagation(); openUrl(c.status.url); })
             .child(svg("mods/issue-worktree/linear.svg").size(12).text_color(c.status.color ?? t[STATUS_COLOR[c.status.type] ?? "muted"]))
             .child(c.status.state)
-            .when(Boolean(describe(c.status).note), (el) => el.child(div().text_color(t[describe(c.status).noteColor] ?? t.dim).child(describe(c.status).note)))))
+            .when(Boolean(describe(c.status).note), (el) => el.child(div().text_color(t[describe(c.status).noteColor] ?? t.dim).child(describe(c.status).note))))
+            .when(Boolean(issueId), (el) => el.child(copy("issue", issueId))))
           .when(c.locked != null, (el) => el.child(div().id(`iw-lock-${i}`).flex_none().text_size(11).text_color(t.blocked)
             .tooltip(c.locked ? `Locked: ${c.locked}` : "Locked (git worktree lock)").child("locked")))
           .when(Boolean(there), (el) => el.child(div().flex_none().text_size(11).text_color(t.accent).child("open")))
