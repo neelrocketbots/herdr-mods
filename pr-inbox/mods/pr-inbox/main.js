@@ -281,7 +281,7 @@ export default class GitHubPanel extends View {
         .child(svg(`mods/pr-inbox/${icon}.svg`).size(14).flex_none().text_color(iconColor))
         .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(title))
         .children(right))
-      .child(h_flex().pl(21).gap(7).items_center().text_size(11.5).text_color(t.dim).children(meta));
+      .child(h_flex().pl(21).gap(7).items_center().overflow_hidden().text_size(11.5).text_color(t.dim).children(meta));
   }
 
   link(t, id, label, url, tip) {
@@ -307,9 +307,9 @@ export default class GitHubPanel extends View {
       icon: "pr", iconColor: pr.draft ? t.dim : t.ansi2, title: pr.title,
       right: [...(ci ? [div().size(7).rounded(4).flex_none().bg(t[ci[0]])] : []), this.link(t, `pr-gh-${id}`, "↗", pr.url, "Open on GitHub")],
       meta: [div().flex_none().child(`${short(pr.repo)}#${pr.number}`),
-        ...(review ? [div().flex_none().truncate().max_w(110).child(pr.author ?? "")] : []),
+        ...(review ? [div().min_w(0).truncate().max_w(110).child(pr.author ?? "")] : []),
         ...(review ? [div().flex_none().child(`+${pr.add} −${pr.del}`)] : []),
-        ...(review && pr.team ? [div().flex_none().truncate().max_w(100).child(`team: ${pr.team}`)] : []),
+        ...(review && pr.team ? [div().min_w(0).truncate().max_w(100).child(`team: ${pr.team}`)] : []),
         ...words.map(([w, c]) => div().flex_none().text_color(t[c] ?? c).child(w)),
         ...(space ? [div().flex_none().text_color(t.accent).child("space")] : []),
         div().flex_1(), div().flex_none().child(ago(pr.updated))],
