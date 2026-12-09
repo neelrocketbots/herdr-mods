@@ -197,10 +197,10 @@ export default class LinearPanel extends View {
         .when(canTree, (el) => el.child(action(`li-wt-${i.id}`, space ? "space" : path ? "open" : "worktree",
           path ? `Open ${path}` : `Make .worktrees/${i.id} from origin/master`, () => this.worktree(i))))
         .child(action(`li-ln-${i.id}`, "↗", "Open in Linear", () => openUrl(i.url))))
-      .child(h_flex().gap(6).items_center().text_size(11.5).text_color(t.dim)
+      .child(h_flex().gap(6).items_center().overflow_hidden().text_size(11.5).text_color(t.dim)
         .child(div().flex_none().child(i.id))
         .child(h_flex().flex_none().gap(4).items_center().child(div().size(6).rounded(3).bg(tint)).child(i.state))
-        .when(assignee, (el) => el.child(div().flex_none().truncate().max_w(110).child(i.assignee ?? "unassigned")))
+        .when(assignee, (el) => el.child(div().min_w(0).truncate().max_w(110).child(i.assignee ?? "unassigned")))
         .when(project && Boolean(i.project), (el) => el.child(div().min_w(0).truncate().child(i.project)))
         .children((i.prs ?? []).slice(0, 2).map((p) => div().id(`li-pr-${i.id}-${p.number}`).flex_none().text_color(t.ansi2)
           .hover((s) => s.text_color(t.foreground)).tooltip(`${p.repo}#${p.number}`)
