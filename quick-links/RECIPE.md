@@ -50,9 +50,33 @@ pane's links as chips.
   (32px; program icon, name, zoom chip, `folder · branch` in `dim`, agent
   status, split/zoom/close on hover, text that reads on a program's own
   background), with the links before the hover buttons as 22px chips: 11.5px
-  text, 13px icons, 6px corners, `hover` on hover. Repo and editor are
-  icon-only. Under 620px wide the repo and editor chips go, under 460px the
-  Linear one too, under 340px all of them.
+  text, 13px icons, 6px corners, `hover` on hover. Order: repo,
+  preview, pinned links, PR, clean up, Linear, Finder, editor, `⋯`. Repo,
+  Finder, editor and `⋯` are icon-only.
+  - **PR chip**: `#20962` then, in 11px, `✕ 1/14` (failing/total, `ansi1`),
+    `◌ 6/14` (done/total, `ansi3`) or `✓ 14` (`ansi2`), then `· changes` or
+    `· approved` from the review decision; `merged` (`ansi5`) or `closed`.
+    Nothing to say: the CI dot as before.
+  - **Hover cards** (`HoverCard`, 450ms open, 250ms close, anchored
+    top-right; 340px, `popover` with a `border` line, 10px corners): on the PR
+    chip a state pill (Open/Draft/Merged/Closed tinted 15%), `#n → base` in
+    monospace, the title, up to four failing checks (`workflow · job` and how
+    long it ran) then "N other checks passed" (or "N checks passed", "N
+    running"), each reviewer's latest verdict with its age and the reviews
+    still asked; buttons **Open in GitHub panel** (`accent`, only with a
+    `prs` slot), **Re-run failed** (only with failing Actions runs) and ↗. On
+    a Linear issue chip (with status): the status pill in its color,
+    priority, assignee, the ID, title, project/cycle/due; **Open in Linear
+    panel** (only with a `linear` slot) and ↗.
+  - **Preview**: `◆` in `ansi5`, "Preview": the open PR's latest successful
+    deployment.
+  - **Your links** with `"pin": true`: `◇` and the label.
+  - **⋯** (a `Popover`, 290px): "<repo> links" (Preview deploy and each link with its host), a rule, "Edit links
+    in herdr-mods.json". Shown only when there's a preview or a link.
+  - Width: from 760px everything is full; under 760 Linear, preview and
+    pinned links go icon-only; under 620 repo, Finder and editor go and every
+    chip but the PR (and clean up) is icon-only; under 460 only the PR is
+    left, as `#n` and its CI dot; under 340 nothing.
 
 ## How it behaves
 
@@ -66,6 +90,30 @@ pane's links as chips.
 - The PR comes from `gh pr view <branch>`. Results stay fresh for 30s while CI
   runs, 60s while the PR is open, 10 minutes once merged or closed, and 2
   minutes when there's no PR.
+- The same `gh pr view` also asks for `baseRefName`, `headRefOid`,
+  `reviewDecision`, `reviews` and `reviewRequests` (no extra request).
+  `extras.js` `packPr` keeps the rollup's counting fields, each reviewer's
+  latest verdict (approve or request changes over comments; dismissed and
+  pending dropped; reviewers asked again left out) and the names asked.
+- Header click on a PR chip: with a `prs` slot, `setShared("pr-inbox.open",
+  { repo, number, tab, pr: { title, url, state, draft, base }, at })` (tab
+  `checks` while CI fails, else `summary`) and `showPanel("prs")`; pr-inbox
+  opens that detail. On the Linear chip of an issue: `setShared(
+  "linear-panel.open", { id, at })` and `showPanel("linear")`. No slot, or a
+  Linear project: the browser, as in the top bar (which keeps opening URLs).
+- Re-run failed: the Actions run IDs in the failing checks' `detailsUrl`
+  (`/actions/runs/<id>/`), then `gh run rerun <id> --failed -R owner/repo`
+  for each, one toast for the result, and the PR looked up again. The button
+  reads "Re-running…" meanwhile.
+- Preview: for an open PR in a header, `gh api repos/O/R/deployments?sha=<head
+  commit>` (Vercel and most deploy a SHA), else `?ref=<branch>`; of the three
+  newest, the first whose latest status is `success` with an
+  `environment_url`. Cached 4 minutes per `owner/repo#branch`.
+- Links: `herdr-mods.json` `"links": { "owner/repo": [{ label, url, pin? }] }`,
+  read with the other settings. `{branch}` is replaced with the
+  URL-encoded branch; entries without a string label and url are skipped; a
+  `{branch}` link needs a branch. The menu's edit item runs `openInEditor` on
+  the file. The mod never writes it.
 - CI keeps the latest run of each check name (reruns repeat a name). Any failure
   means failing, else anything unfinished means running, else passing. Clicking
   the PR while failing opens the failing run, preferring a GitHub Actions run;
@@ -154,12 +202,14 @@ pane's links as chips.
   `theme`, `window`, `checking`, `props`.
 - Programs: `git`, `gh` (signed in), `open` (macOS), `xdg-open` (Linux) or
   `cmd /c start` (Windows) for links, and the editor's CLI or `open -a`.
-- Files: `ci.js` (CI summary, PR state, GitHub remotes), `editor.js`
+- `gpui-base`: `HoverCard`, `Popover`, `h_flex`, `v_flex`.
+- Files: `extras.js` (quick-links only: PR facts and the chip's words,
+  preview deployments, your links), `ci.js` (CI summary, PR state, GitHub remotes), `editor.js`
   (settings plus opening in the editor), `core.js` (the shared core: side-panel
   slots, caching, opening links, chips), and the icons `github`, `pr`, `linear`, `worktree` and `editor`,
   as `.svg` strokes tinted with the text color.
 - Cache: `localStorage` key `quick-links.cache.v1` holds the repo, PR,
-  cross-repo PR and worktree lookups. It's written at most every 15s, only when
+  cross-repo PR, worktree and preview lookups. It's written at most every 15s, only when
   something changed, and keeps 7 days or 200 entries per map, newest first.
 
 ## Watch out
@@ -180,6 +230,11 @@ pane's links as chips.
   PR", not as an error.
 - A pane header must never call `layout.resize`: only the top-bar instance
   fits its block.
+- Never `cx.notify()` from render: hover cards and the ⋯ menu are built in
+  render, so their state lives on the instance and their clicks notify.
+- A Popover's trigger must not stop the click itself: the ⋯ trigger has no
+  `on_click` of its own.
+- Re-run is a real GitHub write: don't press it while testing.
 - Re-copy the header part from Herdr's `sheet-pane` after a Herdr update that
   changes it.
 
@@ -197,3 +252,8 @@ pane's links as chips.
   panel on that worktree's Remove.
 - Changing `editor` in `herdr-mods.json` relabels the editor button within 5s.
 - After a restart, the links show before any `gh` call returns.
+- In a header, a failing PR reads `#n ✕ 1/14`; hovering shows its card, and a
+  click opens its Checks in the GitHub panel.
+- `python3 -m http.server 5199` started in a pane's folder shows `● :5199`
+  within about 10s, and goes when it stops.
+- A `"links"` entry with `"pin": true` shows as a chip; the rest are in `⋯`.
