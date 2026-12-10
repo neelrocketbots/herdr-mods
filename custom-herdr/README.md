@@ -7,7 +7,7 @@ Herdr's main layout (the 0.1.19 sheet look) with every mod here wired in.
 ## What's in it
 
 - Pane headers with each pane's repo, PR + CI and Linear chips (`quick-links`).
-- **GitHub**, **Linear** and **Worktree** buttons beside the tabs.
+- **Worktree**, **GitHub** and **Linear** buttons beside the tabs.
 - Side panels: Files (`files-md`), Changes (`changes-editor`), GitHub
   (`pr-inbox`), Worktrees (`issue-worktree`), Linear (`linear-panel`).
 - Usage gauges above the sidebar footer (`usage-limits`).

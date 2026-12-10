@@ -147,9 +147,10 @@ function tabrow({ links }) {
     <div class="tright row">
       <div class="pb row"><i data-i="file"></i>Files</div>
       <div class="pb row"><i data-i="changes"></i>Changes</div>
+      <div class="pb row ${v === "b" ? "on" : ""}"><i data-i="worktree"></i>Worktree<span class="n">4</span></div>
+      <span style="width:1px;height:16px;background:var(--border);margin:0 4px;flex:none"></span>
       <div class="pb row ${v === "a" ? "on" : ""}"><i data-i="github"></i>GitHub<span class="n">3</span></div>
       <div class="pb row"><i data-i="linear"></i>Linear<span class="n">2</span></div>
-      <div class="pb row ${v === "b" ? "on" : ""}"><i data-i="worktree"></i>Worktrees<span class="n">4</span></div>
       ${ql}
     </div>
   </div>`;
@@ -160,7 +161,9 @@ function header({ icon, name, loc, chips, focus }) {
   return `<div class="ph row">${icon}<span class="nm" style="color:${focus ? "var(--fg)" : "var(--muted)"}">${name}</span><span class="loc trunc">${loc}</span>${c}
     <span class="acts row"><span>${ic("split")}</span><span>${ic("splitd")}</span><span>${ic("zoom")}</span><span>${ic("close")}</span></span></div>`;
 }
-const chipPR = (n, c, s) => `<span class="chip2 row"><i data-i="pr" style="color:var(--${c})"></i>#${n}${s ? ` <span class="dot ${s}" style="width:6px;height:6px"></span>` : ""}</span>`;
+// The PR chip: checks (✓ 14, ◌ 6/14, × 2/14) and the review state.
+const CK = { green: ["✓", "green"], yellow: ["◌", "yellow"], red: ["×", "red"] };
+const chipPR = (n, c, s, checks = "", review = "") => `<span class="chip2 row"><i data-i="pr" style="color:var(--${c})"></i>#${n}${s ? ` <span style="font:10.5px var(--mono);color:var(--${CK[s][1]})">${CK[s][0]} ${checks}</span>` : ""}${review ? `<span class="dim">· ${review}</span>` : ""}</span>`;
 const chipLin = (id, st, col, note = "") => `<span class="chip2 row"><i data-i="linear" style="color:${col}"></i>${id} · ${st}${note ? `<span style="font-size:10.5px;color:var(--yellow)">${note}</span>` : ""}</span>`;
 const chipEd = `<span class="chip2 row" style="padding:0 5px"><i data-i="editor"></i></span>`;
 const claude = `<i data-i="claude" style="color:var(--orange)"></i>`;
@@ -223,13 +226,13 @@ const variants = {
     panel: prPanel },
   b: { title: "B · Pane headers", sb: { compact: false, letters: true, usage: "full" }, links: false, gaps: false,
     panes: `<div class="panes">
-      <div class="pane2 focus">${header({ icon: claude, name: "Claude Code", loc: "web-app/.worktrees/WEB-128", focus: true, chips: [chipPR(482, "green", "yellow"), chipLin("WEB-128", "In Review", "#0f9d58", "due 6 Dec"), chipEd] })}<div class="term2">${termClaude}</div></div>
-      <div class="pane2 dimmed">${header({ icon: claude, name: "Claude Code", loc: "web-app/.worktrees/WEB-131", chips: [chipPR(479, "dim"), chipLin("WEB-131", "In Progress", "#f2c94c"), chipEd] })}<div class="term2">${termClaude2}</div></div>
+      <div class="pane2 focus">${header({ icon: claude, name: "Claude Code", loc: "web-app/.worktrees/WEB-128", focus: true, chips: [chipPR(482, "green", "yellow", "6/14", "approved"), chipLin("WEB-128", "In Review", "#0f9d58", "due 6 Dec"), chipEd] })}<div class="term2">${termClaude}</div></div>
+      <div class="pane2 dimmed">${header({ icon: claude, name: "Claude Code", loc: "web-app/.worktrees/WEB-131", chips: [chipPR(479, "dim", "", "", "draft"), chipLin("WEB-131", "In Progress", "#f2c94c"), chipEd] })}<div class="term2">${termClaude2}</div></div>
     </div>`,
     panel: wtPanel, pw: 340 },
   c: { title: "C · Gaps + slim", sb: { compact: false, letters: false, usage: "slim" }, links: false, gaps: true,
     panes: `<div class="panes v">
-      <div class="pane2 focus">${header({ icon: claude, name: "Claude Code", loc: "web-app/.worktrees/WEB-128", focus: true, chips: [chipPR(482, "green", "yellow"), chipLin("WEB-128", "In Review", "#0f9d58", "due 6 Dec"), chipEd] })}<div class="term2">${termClaude}</div></div>
+      <div class="pane2 focus">${header({ icon: claude, name: "Claude Code", loc: "web-app/.worktrees/WEB-128", focus: true, chips: [chipPR(482, "green", "yellow", "6/14", "approved"), chipLin("WEB-128", "In Review", "#0f9d58", "due 6 Dec"), chipEd] })}<div class="term2">${termClaude}</div></div>
       <div class="pane2 dimmed" style="flex:none;height:170px">${header({ icon: ic("shell"), name: "zsh", loc: "web-app/.worktrees/WEB-128 · WEB-128" })}<div class="term2">${termZsh}</div></div>
     </div>`,
     panel: "" },

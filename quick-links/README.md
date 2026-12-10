@@ -1,7 +1,7 @@
 # quick-links
 
 Repo, PR and Linear links for the branch you're on: in each pane's header, or
-in the top bar. Plus buttons for the GitHub, Linear and Worktrees panels.
+in the top bar. Plus buttons for the Worktrees, GitHub and Linear panels.
 
 ![The top bar with Worktree, GitHub and Linear; below it a pane header with the repo, the PR chip with checks and review state, the Linear issue, a preview link and a custom link, and the PR's hover card](screenshot.png)
 
