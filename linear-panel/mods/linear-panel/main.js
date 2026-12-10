@@ -496,7 +496,7 @@ export default class LinearPanel extends View {
     const showActions = this.hoverId === i.id || this.menu === statusKey;
     const path = this.trees.byId.get(i.id);
     const done = this.mineTab === "done" && i.completed;
-    // The hover actions sit over the right end of line two, on the hover
+    // The hover actions sit over the right end of line three, on the hover
     // background, fading in: the row never changes size. Hidden, they're
     // drawn without handlers so they take no clicks.
     const mini = (id, label) => h_flex().id(id).flex_none().h(22).px(8).items_center().rounded(6).border_1().border_color(t.border)
@@ -526,11 +526,14 @@ export default class LinearPanel extends View {
       .child(h_flex().gap(7).pl(24).items_center().overflow_hidden().text_size(11.5).text_color(t.dim)
         .child(div().flex_none().text_color(t.muted).child(i.id))
         .when(Boolean(i.project), (el) => el.child(div().min_w(0).flex_shrink(1).truncate().child(i.project)))
-        .children(i.labels.slice(0, 2).map((l) => labelChip(t, l)))
-        .children(i.prs.slice(0, 2).map((p) => prBadge(t, `li-pr-${i.id}-${p.number}`, p)))
         .when(Boolean(i.subs), (el) => el.child(div().flex_none().child(`◫ ${i.subs.done}/${i.subs.total}`)))
         .child(div().flex_1())
         .child(div().flex_none().child(ago(done ? i.completed : i.created))))
+      // Line three: labels as round pills and the linked PRs; the hover
+      // actions sit over its right end.
+      .child(h_flex().gap(6).pl(24).h(22).items_center().overflow_hidden().text_size(11.5).text_color(t.dim)
+        .children(i.prs.slice(0, 2).map((p) => prBadge(t, `li-pr-${i.id}-${p.number}`, p)))
+        .children(i.labels.slice(0, 3).map((l) => labelChip(t, l))))
       // t.hover is see-through: an opaque background under it hides the meta.
       .child(div().id(`li-act-${i.id}`).absolute().right(8).bottom(4).h(24).bg(t.background)
         .opacity(showActions ? 1 : 0).transition("opacity", 120)

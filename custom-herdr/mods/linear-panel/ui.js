@@ -75,7 +75,7 @@ export function avatar(t, name, size = 22) {
 export const PRIORITY_GLYPH = { 1: ["!!", "ansi1"], 2: ["!", "ansi3"], 3: ["≡", "muted"], 4: ["–", "dim"], 0: ["", "dim"] };
 
 // A label chip in the label's color, its background the same at 13%.
-export const labelChip = (t, l) => div().flex_none().px(6).rounded(4).text_size(11)
+export const labelChip = (t, l) => div().flex_none().max_w(160).truncate().px(8).py(1).rounded_full().text_size(11)
   .bg(l.color ? `${l.color}22` : t.raised).text_color(l.color ?? t.muted).child(l.name);
 
 // A section heading in the detail view.

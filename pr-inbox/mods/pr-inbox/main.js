@@ -596,12 +596,11 @@ export default class GitHubPanel extends View {
         .child(h_flex().flex_none().gap(4).font_family(mono()).text_size(11).child(div().text_color(t.ansi2).child(`+${pr.add}`)).child(div().text_color(t.ansi1).child(`−${pr.del}`)))
         .when(Boolean(space), (el) => el.child(div().flex_none().text_color(t.accent).child("space")))
         .child(div().flex_none().child(ago(pr.closed ?? pr.updated))))
-      // Labels: their own line of round pills under line two, leaving room on
-      // the right for the hover actions, which sit on this line (line two when
-      // there are no labels).
-      .when((pr.labels ?? []).length > 0, (el) => el.child(h_flex().pl(23).pt(2).gap(5).flex_wrap()
-        .children(pr.labels.slice(0, 4).map((l) => div().flex_none().max_w(160).truncate().px(8).py(1).rounded_full().text_size(11)
-          .bg(l.color + "22").text_color(l.color).child(l.name)))))
+      // Line three, always there so every row is the same height: labels as
+      // round pills; the hover actions sit over its right end.
+      .child(h_flex().pl(23).pt(2).h(24).gap(5).items_center().overflow_hidden()
+        .children((pr.labels ?? []).slice(0, 4).map((l) => div().flex_none().max_w(160).truncate().px(8).py(1).rounded_full().text_size(11)
+          .bg(l.color + "22").text_color(l.color).child(l.name))))
       // Hover actions: over line two's right end, on the hover background, so
       // the row never changes size. Always drawn; they fade in (opacity), and
       // clicks only count while the row is hovered.
