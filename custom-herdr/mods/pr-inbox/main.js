@@ -596,7 +596,9 @@ export default class GitHubPanel extends View {
         .child(h_flex().flex_none().gap(4).font_family(mono()).text_size(11).child(div().text_color(t.ansi2).child(`+${pr.add}`)).child(div().text_color(t.ansi1).child(`−${pr.del}`)))
         .when(Boolean(space), (el) => el.child(div().flex_none().text_color(t.accent).child("space")))
         .child(div().flex_none().child(ago(pr.closed ?? pr.updated))))
-      // Labels: their own line of round pills, wrapping, under line two.
+      // Labels: their own line of round pills under line two, leaving room on
+      // the right for the hover actions, which sit on this line (line two when
+      // there are no labels).
       .when((pr.labels ?? []).length > 0, (el) => el.child(h_flex().pl(23).pt(2).gap(5).flex_wrap()
         .children(pr.labels.slice(0, 4).map((l) => div().flex_none().max_w(160).truncate().px(8).py(1).rounded_full().text_size(11)
           .bg(l.color + "22").text_color(l.color).child(l.name)))))
@@ -605,7 +607,7 @@ export default class GitHubPanel extends View {
       // clicks only count while the row is hovered.
       // t.hover is see-through: the strip is the panel's background with the
       // hover tint on top, so nothing under it shows through.
-      .child(div().id(`${rid}-acts`).absolute().right(6).top(28).rounded(6).bg(t.background)
+      .child(div().id(`${rid}-acts`).absolute().right(6).bottom(6).rounded(6).bg(t.background)
         .opacity(hovered ? 1 : 0).transition("opacity", 120)
         .child(h_flex().h(22).pl(10).gap(5).items_center().rounded(6).bg(t.hover)
         .when(ready, (el) => el.child(button(t, `${rid}-merge`, mergeLabel,
