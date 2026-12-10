@@ -5,7 +5,7 @@ Type into the box: it suggests your open Linear issues, the repo's open PRs
 and the text as a new branch. Pick one and it creates `.worktrees/<name>`
 from a fresh base, then opens a space there.
 
-![The Worktrees panel: four worktrees with Linear titles, PRs, CI, Linear status and agent state; one confirming Remove](screenshot.png)
+![The Worktrees panel: four worktrees with agent, changes, PR and Linear state; one expanded with its agent and branch, one merged and ready to clean up](screenshot.png)
 
 ## Each worktree shows
 
