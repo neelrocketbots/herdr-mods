@@ -5,7 +5,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, checking, shared, notify, home, appHome } from "herdr";
-import { openInEditor, editorName, editorApp } from "./editor.js";
+import { openInEditor, revealInFinder, editorName, editorApp } from "./editor.js";
 import { canOpenInBrowser, openInBrowser, defaultBrowser } from "./browser.js";
 import { appIcon } from "./app-icon.js";
 
@@ -368,6 +368,8 @@ export default class Changes extends View {
         .child(div().flex_1()).child(div().text_size(11).text_color(t.ansi2).child(`+${add}`)).child(div().text_size(11).text_color(t.ansi1).child(`−${del}`))
         .when(this.openable() && canOpenInBrowser(this.open), (el) => el.child(
           this.iconButton("changes-open-browser", this.browser?.icon, "globe", `Open in ${this.browser?.name ?? "browser"}`, () => this.openInBrowser(), t)))
+        .when(this.openable(), (el) => el.child(
+          this.iconButton("changes-open-finder", null, "finder", "Show in Finder", () => revealInFinder(`${this.root}/${this.open}`, true), t)))
         .when(this.openable(), (el) => el.child(
           this.iconButton("changes-open-editor", this.editorIcon, "editor", `Open in ${shared("herdr-mods.editor") ?? this.editor}`, () => this.openInEditor(), t))))
       // overflow_y_scrollbar() wraps the list, so its flex sizing never reached the panel's layout.

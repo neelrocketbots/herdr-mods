@@ -88,3 +88,10 @@ export async function openInEditor(path) {
   }
   notify({ title: `Couldn't open in ${ed.name}`, body: path, level: "error" });
 }
+
+// Show a file or folder in Finder: a folder opens in a window; with select,
+// the item is selected in its parent folder instead (open -R).
+export async function revealInFinder(path, select = false) {
+  try { if ((await exec("open", select ? ["-R", path] : [path])).code === 0) return; } catch {}
+  notify({ title: "Couldn't show in Finder", body: path, level: "error" });
+}
