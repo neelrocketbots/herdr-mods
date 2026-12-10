@@ -8,7 +8,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { exec, focused, panes, spaces, agents, run, theme, checking, props, notify, openOverlay, layoutOptions, shared, setShared, readTextFile, appHome, nextCommand, home } from "herdr";
 import { ciSummary, prInfo, parseGitHub, CI_COLOR, CI_WORD, PR_COLOR } from "./ci.js";
-import { readSettings, editorOf, linearOf, openInEditor, SETTINGS } from "./editor.js";
+import { readSettings, editorOf, linearOf, openInEditor, revealInFinder, SETTINGS } from "./editor.js";
 import { linearId, issueStatus, projectSlug, projectStatus, describe, NoLinearKey, STATUS_COLOR } from "./linear.js";
 import { panelSlot, showPanel, focusedContext, openUrl, loadJSON, saveJSON, setSharedIfChanged, paused, chip as chipBase } from "./core.js";
 
@@ -453,7 +453,8 @@ export default class QuickLinks extends View {
     const web = this.webLinks(ctx, branch);
     if (ctx.machine) return web;
     const worktree = web.length && C.installed["issue-worktree"] ? [{ id: "worktree", icon: "worktree", label: "Worktree", dialog: "issue-worktree", cwd: ctx.cwd, badge: C.wtCounts.get(this.repoKey(ctx))?.value ?? null, tip: "New worktree, or open an existing one" }] : [];
-    return [...web, ...worktree, { id: "editor", icon: "editor", label: C.editor, path: ctx.cwd, tip: `Open ${ctx.cwd} in ${C.editor}` }];
+    return [...web, ...worktree, { id: "finder", icon: "finder", label: "Finder", path: ctx.cwd, finder: true, tip: `Show ${ctx.cwd} in Finder` },
+      { id: "editor", icon: "editor", label: C.editor, path: ctx.cwd, tip: `Open ${ctx.cwd} in ${C.editor}` }];
   }
 
   // The layout's side-panel slot `id` (a panel-body child): { has, on }.
@@ -474,6 +475,7 @@ export default class QuickLinks extends View {
       if (l.remove) { setShared("issue-worktree.remove", l.remove); this.showSlot("worktrees", false); }
       else this.showSlot("worktrees", true);
     } else if (l.dialog) openOverlay({ mod: l.dialog, kind: "dialog", width: 460, props: { cwd: l.cwd, remove: l.remove } });
+    else if (l.finder) revealInFinder(l.path);
     else if (l.path) openInEditor(l.path);
     else openUrl(l.url);
   }
@@ -633,12 +635,12 @@ export default class QuickLinks extends View {
     const st = p.status;
     const w = this.width;
     const keep = (l) => w >= 620 ? true
-      : w >= 460 ? l.id !== "repo" && l.id !== "editor"
+      : w >= 460 ? l.id !== "repo" && l.id !== "editor" && l.id !== "finder"
       : w >= 340 ? l.id === "pr" || l.id.startsWith("pr-issue-") || l.id === "cleanup"
       : false;
     const chips = this.links.filter((l) => l.id !== "worktree").filter(keep);
     const counts = p.cwd ? gitCounts(C.git.get(`${spaces().find((s) => s.tabs?.some((x) => x.id === p.tab))?.machine ?? ""}|${p.cwd}`)?.value) : { text: "" };
-    const iconOnly = (l) => l.id === "repo" || l.id === "editor";
+    const iconOnly = (l) => l.id === "repo" || l.id === "editor" || l.id === "finder";
     const chip = (l) => chipBase(t, `qh-${pane}-${l.id}`).when(iconOnly(l), (el) => el.px(5))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { cx.stop_propagation(); this.activate(l); })

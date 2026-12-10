@@ -8,7 +8,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView, Checkbox } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, writeTextFile, watchFolder, theme, settings, window, props, checking, shared, notify, home, appHome } from "herdr";
-import { openInEditor, editorName, editorApp } from "./editor.js";
+import { openInEditor, revealInFinder, editorName, editorApp } from "./editor.js";
 import { canOpenInBrowser, openInBrowser, defaultBrowser } from "./browser.js";
 import { appIcon } from "./app-icon.js";
 import { splitImages, loadImage } from "./markdown-images.js";
@@ -514,6 +514,9 @@ export default class Files extends View {
           this.headerButton("files-md-wrap", "Wrap", (_e, cx) => this.setWrap(!this.wrap, cx), t, this.wrap)))
         .when(Boolean(this.file) && !this.on && canOpenInBrowser(this.file), el => el.child(
           this.iconButton("files-open-browser", this.browser?.icon, "globe", `Open in ${this.browser?.name ?? "browser"}`, () => this.openInBrowser(), t)))
+        .when(Boolean(this.file ?? this.root) && !this.on, el => el.child(
+          this.iconButton("files-open-finder", null, "finder", `Show ${this.file ? "file" : "project"} in Finder`,
+            () => revealInFinder(this.file ? this.fullPath() : this.root, Boolean(this.file)), t)))
         .when(Boolean(this.file ?? this.root) && !this.on, el => el.child(
           this.iconButton("files-open-editor", this.editorIcon, "editor", `Open ${this.file ? "file" : "project"} in ${shared("herdr-mods.editor") ?? this.editor}`, () => this.openInEditor(), t))))
       .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))

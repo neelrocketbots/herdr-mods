@@ -33,7 +33,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
 import { exec, run, props, closeOverlay, theme, checking, focused, spaces, panes, agents, home, notify, shared, setShared } from "herdr";
 import { prInfo, parseGitHub, CI_COLOR, CI_WORD, PR_COLOR } from "./ci.js";
-import { openInEditor, editorName, readSettings, linearOf } from "./editor.js";
+import { openInEditor, revealInFinder, editorName, readSettings, linearOf } from "./editor.js";
 import { linearId, issueStatus, projectSlug, projectStatus, describe, STATUS_COLOR } from "./linear.js";
 import { panelSlot, registerPanel, spaceAt as spaceOf, inside, openUrl, ago, panelFrame, panelHeader, panelTitle, actionButton, copyButton } from "./core.js";
 
@@ -579,6 +579,7 @@ export default class IssueWorktree extends View {
           .when(working, (el) => el.child(h_flex().flex_none().gap(5).items_center().px(5).text_size(11).text_color(t.muted)
             .child(svg("mods/issue-worktree/spinner.svg").size(12).text_color(t.working ?? t.accent).spin(900)).child(this.busy ?? "Working…")))
           .when(!working, (el) => el
+            .child(action(`iw-finder-${i}`, svg("mods/issue-worktree/finder.svg").size(13), () => revealInFinder(c.path)).tooltip("Show in Finder"))
             .child(action(`iw-editor-${i}`, svg("mods/issue-worktree/editor.svg").size(13), () => this.openEditor(c.path)).tooltip(`Open in ${shared("herdr-mods.editor") ?? this.editor}`))
             .child(action(`iw-rn-${i}`, "rename", (cx) => this.startRename(c, cx)))
             .child(action(`iw-rm-${i}`, "remove", (cx) => this.askRemove(c, cx), t.ansi1))))
