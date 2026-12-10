@@ -24,6 +24,35 @@ After the branch, **↑3 ↓1 ±5**: commits to push, commits to pull, files not
 committed (nothing when clean). In the pane header, or on the repo button in
 top bar mode.
 
+## In a pane header
+
+The PR chip reads `#20962 ✕ 1/14 · changes`: failing / total checks (`✓ 14`
+when green, `◌ 6/14` while running), then `approved` or `changes`; `merged`
+or `closed` once done. Resting the pointer on the PR or Linear chip shows a
+card (failing checks, reviews, status, assignee) with **Open in GitHub
+panel**, **Re-run failed** and ↗. A click opens the PR or issue in its side
+panel (the browser in layouts without one).
+
+Before the PR, the links:
+
+- `◆ Preview`: the PR's latest successful deployment.
+- Your pinned links. `⋯` lists the preview and all your links.
+
+Your links go in `~/.config/herdr-app/herdr-mods.json`, per repo:
+
+```json
+"links": {
+  "respond-io/respond-io-web": [
+    { "label": "Sentry", "url": "https://sentry.io/issues/?query={branch}" },
+    { "label": "Staging", "url": "https://staging.respond.io" },
+    { "label": "Storybook", "url": "http://localhost:6006", "pin": true }
+  ]
+}
+```
+
+`{branch}` becomes the branch (URL-encoded). `"pin": true` makes a chip;
+the others are in `⋯`, whose last item opens the file in your editor.
+
 ## Pane headers or top bar
 
 As the layout's pane header mod, each pane shows its own branch's links:

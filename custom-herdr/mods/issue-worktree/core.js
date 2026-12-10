@@ -145,14 +145,16 @@ export const actionButton = (t, id, child, onClick, hover = t.foreground) => div
   .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); }).child(child);
 
 // A copy icon for an ID: click copies `text` and shows a check for a moment.
-// It keeps its space when hidden (shown = false), so the row doesn't shift as
-// it appears on hover. dir: the mod's folder, which has copy.svg and check.svg.
+// It keeps its space when hidden (shown = false) and fades in and out, so the
+// row doesn't shift as it appears on hover; hidden, it neither lights up nor
+// copies. dir: the mod's folder, which has copy.svg and check.svg.
 export function copyButton(t, view, id, text, dir, shown = true) {
-  const done = view.copied === id;
+  const done = view.copied === id, on = shown || done;
   return div().id(id).flex_none().p(2).rounded(4).text_color(done ? t.ansi2 : t.dim)
-    .when(!shown && !done, (el) => el.invisible())
-    .hover((s) => s.bg(t.raised).text_color(t.foreground)).tooltip(`Copy ${text}`)
+    .opacity(on ? 1 : 0).transition("opacity", 120)
+    .when(on, (el) => el.hover((s) => s.bg(t.raised).text_color(t.foreground)).tooltip(`Copy ${text}`))
     .on_click((_e, cx) => {
+      if (!on) return;
       cx.stop_propagation(); cx.write_to_clipboard(text); view.copied = id; cx.notify();
       cx.timer.after(1500, (cx) => { if (view.copied === id) { view.copied = null; cx.notify(); } });
     })

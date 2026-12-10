@@ -5,12 +5,13 @@
 // On a worktree whose PR is merged, "Merged · clean up" opens the worktree
 // dialog on its Remove. The PR button carries a CI dot (click while failing opens the failing run).
 import { View, div, svg, image } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex, HoverCard, Popover } from "gpui-base";
 import { exec, focused, panes, spaces, agents, run, theme, checking, props, notify, openOverlay, layoutOptions, shared, setShared, readTextFile, appHome, nextCommand, home } from "herdr";
 import { ciSummary, prInfo, parseGitHub, CI_COLOR, CI_WORD, PR_COLOR } from "./ci.js";
 import { readSettings, editorOf, linearOf, openInEditor, revealInFinder, SETTINGS } from "./editor.js";
 import { linearId, issueStatus, projectSlug, projectStatus, describe, NoLinearKey, STATUS_COLOR } from "./linear.js";
-import { panelSlot, showPanel, focusedContext, openUrl, loadJSON, saveJSON, setSharedIfChanged, paused, chip as chipBase } from "./core.js";
+import { panelSlot, showPanel, focusedContext, openUrl, loadJSON, saveJSON, setSharedIfChanged, paused, inside, ago, chip as chipBase } from "./core.js";
+import { packPr, checkFacts, prExtra, duration, previewOf, linksFor, hostOf } from "./extras.js";
 
 // Settings come from herdr-mods.json in the app folder (see editor.js),
 // re-read every SETTINGS_MS. `linear` maps a GitHub owner to its Linear
@@ -42,7 +43,7 @@ const CACHE_KEY = "quick-links.cache.v1";
 const SAVE_MS = 15_000;
 const CACHE_DAYS = 7;
 const CACHE_MAX = 200;
-const CACHED = ["repos", "prs", "issuePrs", "trees", "statuses", "projects"]; // the C maps kept
+const CACHED = ["repos", "prs", "issuePrs", "trees", "statuses", "projects", "previews"]; // the C maps kept
 // Focus check: a string compare, no programs run. Work only happens on a
 // change, or every REFRESH_MS to catch a new or merged PR.
 const TICK_MS = 300;
@@ -50,6 +51,9 @@ const WT_TTL = 60_000; // worktree counts for the Worktree badge
 const WT_CHANGED = "issue-worktree.changed"; // issue-worktree bumps it after create/rename/remove
 const REFRESH_MS = 20_000;
 const GIT_MS = 10_000; // ↑↓± counts: git status is local, so check often
+const PREVIEW_TTL = 4 * 60_000; // a PR's preview deployment
+const PR_OPEN = "pr-inbox.open";       // pr-inbox opens this PR's detail ({ repo, number, tab, pr, at })
+const LINEAR_OPEN = "linear-panel.open"; // linear-panel opens this issue ({ id, at })
 const icon = (name) => `mods/quick-links/${name}.svg`;
 
 async function output(cmd, args, ctx, timeout) {
@@ -84,6 +88,9 @@ const C = {
   dirty: false,        // caches changed since the last save
   restored: false,
   git: new Map(),      // machine|cwd -> { value: { ahead, behind, dirty, upstream } | null, at }: ↑↓± counts
+  previews: new Map(), // owner/repo#branch -> { value: { url, env } | null, at }
+  links: {},           // herdr-mods.json "links": { "owner/repo": [{ label, url, pin? }] }
+  rerun: new Set(),    // PR cache keys with a re-run on its way
 };
 
 // ↑ commits not pushed, ↓ commits to pull, ± files not committed; "" when clean.
@@ -174,6 +181,7 @@ export default class QuickLinks extends View {
       C.linear = linear.workspaces;
       C.projectPrefixes = linear.prefixes;
       C.editor = editorOf(settings).name;
+      C.links = settings?.links && typeof settings.links === "object" && !Array.isArray(settings.links) ? settings.links : {};
       // The other mods label their editor buttons from this (no polling there).
       setSharedIfChanged("herdr-mods.editor", C.editor);
       C.settingsGen++; // every instance rebuilds its links with the new settings
@@ -301,6 +309,18 @@ export default class QuickLinks extends View {
       const known = C.prs.get(prKey);
       if (!this.fresh(known, prTtl(known?.value))) await this.once(prKey, () => this.lookupPr(ctx, repo, branch, prKey));
       if (gen !== this.gen) return;
+      // The PR's preview deployment (pane headers only), cached PREVIEW_TTL.
+      const pr = C.prs.get(prKey)?.value;
+      const previewKey = `${repo.owner}/${repo.repo}#${branch}`;
+      if (this.header() && pr?.state === "OPEN" && !ctx.machine && !this.fresh(C.previews.get(previewKey), PREVIEW_TTL)) {
+        cx.spawn(async (cx) => {
+          await this.once(`preview|${previewKey}`, async () => {
+            C.previews.set(previewKey, { value: await previewOf(`${repo.owner}/${repo.repo}`, branch, pr.head).catch(() => null), at: Date.now() });
+            C.dirty = true;
+          });
+          if (gen === this.gen) this.apply(this.build(ctx, branch), cx);
+        });
+      }
       // No PR for this branch here: look for open PRs that name its Linear
       // issue anywhere in the org (a worktree WEB-140 whose fix is a PR in
       // another repo, on another branch).
@@ -438,9 +458,9 @@ export default class QuickLinks extends View {
 
   async lookupPr(ctx, repo, branch, key) {
     const out = await output("gh", ["pr", "view", branch, "--repo", `${repo.owner}/${repo.repo}`,
-      "--json", "number,url,state,isDraft,title,statusCheckRollup"], ctx, 15000);
+      "--json", "number,url,state,isDraft,title,statusCheckRollup,baseRefName,headRefOid,reviewDecision,reviews,reviewRequests"], ctx, 15000);
     let value = null;
-    try { value = out ? JSON.parse(out) : null; } catch { value = null; }
+    try { value = out ? packPr(JSON.parse(out)) : null; } catch { value = null; }
     C.prs.set(key, { value, at: Date.now() });
     C.dirty = true;
   }
@@ -488,12 +508,14 @@ export default class QuickLinks extends View {
       url: `https://github.com/${repo.owner}/${repo.repo}`, tip: `${repo.owner}/${repo.repo}` }];
     if (!branch) return links;
 
-    const prLink = (pr, id, label, note = "") => {
+    const prLink = (pr, id, label, note = "", prRepo, cache) => {
       const { word: state, ci, url } = prInfo(pr);
       const ciTip = ci ? ` · ${CI_WORD[ci.state]}${ci.failed ? `: ${ci.failed.join(", ")} (click opens the failing run)` : ""}` : "";
       return { id, icon: "pr", label, page: pr.url, url,
         color: pr.isDraft ? "dim" : PR_COLOR[pr.state] ?? "muted", dot: ci ? CI_COLOR[ci.state] : null,
-        tip: `${state}: ${pr.title}${ciTip}${note}` };
+        tip: `${state}: ${pr.title}${ciTip}${note}`,
+        // Pane headers: the words after #n, the hover card's PR, where it lives.
+        extra: prExtra(pr), pr, repo: prRepo, cache, failing: ci?.state === "failing" };
     };
     const slug = this.slug(repo);
     const issue = slug ? linearId(branch) : null;
@@ -502,11 +524,11 @@ export default class QuickLinks extends View {
       const here = `${repo.owner}/${repo.repo}`;
       for (const [i, p] of (C.issuePrs.get(this.issueKey(ctx, repo, issue))?.value ?? []).entries()) {
         const short = p.repo === here ? "" : p.repo.split("/")[1];
-        links.push(prLink(p, `pr-issue-${i}`, `${short}#${p.number}`, ` · ${p.repo}, found by ${issue}`));
+        links.push(prLink(p, `pr-issue-${i}`, `${short}#${p.number}`, ` · ${p.repo}, found by ${issue}`, p.repo, ["issuePrs", this.issueKey(ctx, repo, issue)]));
       }
     }
     if (pr?.url) {
-      links.push(prLink(pr, "pr", `#${pr.number}`));
+      links.push(prLink(pr, "pr", `#${pr.number}`, "", `${repo.owner}/${repo.repo}`, ["prs", this.prKey(ctx, repo, branch)]));
       const tree = pr.state === "MERGED" ? C.trees.get(this.repoKey(ctx)) : null;
       if (tree?.linked && C.installed["issue-worktree"]) {
         links.push({ id: "cleanup", icon: "worktree", label: "Merged · clean up", color: "ansi5", dialog: "issue-worktree",
@@ -532,8 +554,18 @@ export default class QuickLinks extends View {
       const d = describe(s);
       links.push(s
         ? { id: "linear", icon: "linear", label: `${s.id} · ${s.state}`, url: s.url, color: s.color ?? STATUS_COLOR[s.type] ?? "muted",
-            note: d.note, noteColor: d.noteColor, tip: `${d.tip}${s.id !== issue ? `\n(was ${issue})` : ""}` }
-        : { id: "linear", icon: "linear", label: issue, url: `https://linear.app/${slug}/issue/${issue}`, tip: `Linear ${issue}` });
+            note: d.note, noteColor: d.noteColor, tip: `${d.tip}${s.id !== issue ? `\n(was ${issue})` : ""}`, issueId: s.id, issue: s }
+        : { id: "linear", icon: "linear", label: issue, url: `https://linear.app/${slug}/issue/${issue}`, tip: `Linear ${issue}`, issueId: issue });
+    }
+    // Pane headers only: the open PR's preview deployment and your links
+    // (herdr-mods.json "links"). Pinned links are chips; the rest, and the
+    // preview, are also in the ⋯ menu.
+    const here = `${repo.owner}/${repo.repo}`;
+    const preview = pr?.state === "OPEN" ? C.previews.get(`${here}#${branch}`)?.value : null;
+    if (preview?.url) links.push({ id: "preview", glyph: "◆", color: "ansi5", label: "Preview", url: preview.url, headerOnly: true,
+      tip: `Preview deploy for #${pr.number}${preview.env ? ` (${preview.env})` : ""}\n${preview.url}` });
+    for (const [i, l] of linksFor(C.links, here, branch).entries()) {
+      links.push({ id: `mine-${i}`, glyph: "◇", label: l.label, url: l.url, pin: l.pin, headerOnly: true, tip: `${l.label}\n${l.url}` });
     }
     return links;
   }
@@ -554,8 +586,190 @@ export default class QuickLinks extends View {
     run("layout.resize", { id: this.block(), px });
   }
 
+  // A PR chip in a pane header: its detail in the GitHub panel (pr-inbox
+  // takes shared PR_OPEN), the Checks tab while CI fails. No panel slot
+  // (dialog layouts): the browser, as before.
+  openPr(l) {
+    if (!this.slot("prs").has) return openUrl(l.url);
+    const pr = l.pr;
+    setShared(PR_OPEN, { repo: l.repo, number: pr.number, tab: l.failing ? "checks" : "summary", at: Date.now(),
+      pr: { title: pr.title, url: pr.url, state: pr.state, draft: Boolean(pr.isDraft), base: pr.base ?? null } });
+    showPanel("prs");
+  }
+
+  // The Linear chip: the issue in the Linear panel (linear-panel takes
+  // shared LINEAR_OPEN); a project, or no panel slot: the browser.
+  openLinear(l) {
+    if (!l.issueId || !this.slot("linear").has) return openUrl(l.url);
+    setShared(LINEAR_OPEN, { id: l.issueId, at: Date.now() });
+    showPanel("linear");
+  }
+
+  // Re-run the failed jobs of each failing GitHub Actions run on the PR
+  // (`gh run rerun <id> --failed`), then look the PR up again.
+  rerun(l, cx) {
+    const runs = checkFacts(l.pr.statusCheckRollup).runs;
+    const [map, key] = l.cache ?? [];
+    if (!runs.length || C.rerun.has(key)) return;
+    C.rerun.add(key);
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const errors = [];
+      for (const id of runs) {
+        try {
+          const r = await exec("gh", ["run", "rerun", id, "--failed", "-R", l.repo], { timeout: 30000 });
+          if (r.code !== 0) errors.push(r.stderr.trim() || `gh run rerun ${id} failed`);
+        } catch (e) { errors.push(String(e?.message ?? e)); }
+      }
+      C.rerun.delete(key);
+      notify(errors.length ? { title: `Couldn't re-run #${l.pr.number}'s failed jobs`, body: errors[0], level: "error" }
+        : { title: `Re-running #${l.pr.number}'s failed jobs`, body: `${runs.length} workflow run${runs.length === 1 ? "" : "s"}`, level: "info" });
+      const hit = map && C[map].get(key);
+      if (hit) hit.at = 0;
+      this.at = 0;
+      this.tick(cx);
+      cx.notify();
+    });
+  }
+
   render() {
     return this.header() ? this.renderHeader() : this.renderBar();
+  }
+
+  // A pane header's chips, in order: repo, the running ones (dev server,
+  // preview, pinned links), PR, clean up, Linear, Finder, editor, ⋯. Each
+  // gets a mode for the pane's width: "full", "icon", "short" (the PR's #n
+  // and CI dot), or is dropped. Icon-only comes first, the PR chip goes last.
+  headerChips(p, machine) {
+    const w = this.width;
+    const level = w >= 760 ? 4 : w >= 620 ? 3 : w >= 460 ? 2 : w >= 340 ? 1 : 0;
+    if (!level) return [];
+    const t = theme();
+    const links = this.links.filter((l) => l.id !== "worktree");
+    const preview = links.find((l) => l.id === "preview");
+    const mine = links.filter((l) => l.id.startsWith("mine-"));
+    const rest = links.filter((l) => l.id !== "preview" && !l.id.startsWith("mine-"));
+    const running = [];
+    if (preview) running.push(preview);
+    running.push(...mine.filter((l) => l.pin));
+    const out = [...rest.filter((l) => l.id === "repo"), ...running, ...rest.filter((l) => l.id !== "repo")];
+    // ⋯: the repo's links (preview and yours), then the settings file.
+    const items = [];
+    if (preview || mine.length) {
+      items.push({ head: `${links.find((l) => l.id === "repo")?.label ?? "Repo"} links` });
+      if (preview) items.push({ glyph: "◆", color: t.ansi5, label: "Preview deploy", sub: hostOf(preview.url), on: () => openUrl(preview.url) });
+      for (const l of mine) items.push({ glyph: l.pin ? "◇" : "↗", color: t.muted, label: l.label, sub: hostOf(l.url), on: () => openUrl(l.url) });
+    }
+    if (items.length) {
+      items.push("-", { glyph: "✎", color: t.muted, label: `Edit links in ${SETTINGS}`, on: () => openInEditor(`${appHome()}/${SETTINGS}`) });
+      out.push({ id: "more", items });
+    }
+    const isPr = (l) => l.id === "pr" || l.id.startsWith("pr-issue-") || l.id === "cleanup";
+    const fixedIcon = (l) => l.id === "repo" || l.id === "editor" || l.id === "finder" || l.id === "more";
+    const squeezed = (l) => l.id === "linear" || l.id === "preview" || l.id.startsWith("mine-");
+    const modeOf = (l) => level === 1 ? (isPr(l) ? "short" : null)
+      : level === 2 ? (l.id === "repo" || l.id === "editor" || l.id === "finder" ? null : isPr(l) ? "full" : "icon")
+      : fixedIcon(l) || (level === 3 && squeezed(l)) ? "icon" : "full";
+    return out.map((l) => ({ ...l, mode: modeOf(l) })).filter((l) => l.mode).map((l) => {
+      if (l.pr) return { ...l, card: this.prCard(t, p.pane, l), click: () => this.openPr(l) };
+      if (l.id === "linear" && l.issueId) return { ...l, card: l.issue ? this.linearCard(t, p.pane, l) : null, click: () => this.openLinear(l) };
+      return l;
+    });
+  }
+
+  // Hover cards: the base theme (they float above any program's colors).
+  card(t, id) {
+    return v_flex().id(id).w(340).p(12).gap(9).rounded(10).bg(t.popover ?? t.raised).border_1().border_color(t.border).shadow_lg()
+      .text_size(12).text_color(t.foreground).on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+  }
+
+  cardButton(t, id, label, onClick, { solid = false, tip = null } = {}) {
+    return div().id(id).flex_none().h(24).px(9).flex().items_center().rounded(6).text_size(11.5).cursor_pointer()
+      .when(solid, (el) => el.bg(t.accent).text_color(t.background).font_medium().hover((s) => s.opacity(0.9)))
+      .when(!solid, (el) => el.border_1().border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover)))
+      .when(Boolean(tip), (el) => el.tooltip(tip))
+      .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); }).child(label);
+  }
+
+  pill(t, text, color) {
+    return div().flex_none().h(18).px(6).flex().items_center().rounded(5).bg(color + "26").text_size(10.5).font_semibold().text_color(color).child(text);
+  }
+
+  // The PR chip's card: state, #n → base, title, failing checks (or "14
+  // checks passed"), verdicts and reviews asked; Open in GitHub panel,
+  // Re-run failed, ↗.
+  prCard(t, pane, l) {
+    const pr = l.pr, c = checkFacts(pr.statusCheckRollup), open = pr.state === "OPEN";
+    const [word, color] = open ? (pr.isDraft ? ["Draft", t.dim] : ["Open", t.ansi2]) : pr.state === "MERGED" ? ["Merged", t.ansi5] : ["Closed", t.ansi1];
+    const line = (glyph, gc, text, right) => h_flex().gap(7).items_center()
+      .child(div().flex_none().w(12).text_color(gc).child(glyph))
+      .child(div().flex_1().min_w(0).truncate().child(text))
+      .when(Boolean(right), (el) => el.child(div().flex_none().text_size(11).font_family("monospace").text_color(t.dim).child(right)));
+    const checks = [];
+    if (open && c.total) {
+      for (const f of c.failed.slice(0, 4)) checks.push(line("✕", t.ansi1, f.workflow && f.workflow !== f.name ? `${f.workflow} · ${f.name}` : f.name, duration(f.secs)));
+      if (c.failed.length > 4) checks.push(line("", t.dim, `${c.failed.length - 4} more failing`));
+      if (c.pending) checks.push(line("◌", t.ansi3, `${c.pending} running`));
+      if (c.passed) checks.push(line("✓", t.ansi2, c.failed.length || c.pending ? `${c.passed} other check${c.passed === 1 ? "" : "s"} passed` : `${c.passed} check${c.passed === 1 ? "" : "s"} passed`));
+    } else if (open) checks.push(line("○", t.dim, "No checks"));
+    const reviews = [];
+    for (const v of pr.verdicts ?? []) {
+      if (v.state === "APPROVED") reviews.push(line("✓", t.ansi2, `${v.who} approved`, ago(v.at)));
+      else if (v.state === "CHANGES_REQUESTED") reviews.push(line("✎", t.ansi1, `${v.who} requested changes`, ago(v.at)));
+      else reviews.push(line("○", t.dim, `${v.who} commented`, ago(v.at)));
+    }
+    for (const who of pr.asked ?? []) reviews.push(line("○", t.dim, `${who} asked to review`));
+    const busy = C.rerun.has(l.cache?.[1]);
+    const rule = () => div().h(1).bg(t.border);
+    return this.card(t, `qh-prc-${pane}-${l.id}`)
+      .child(h_flex().gap(8).items_center().child(this.pill(t, word, color))
+        .child(div().flex_1().min_w(0).truncate().font_family("monospace").text_size(11.5).text_color(t.muted)
+          .child(`${l.label}${pr.base ? ` → ${pr.base}` : ""}`)))
+      .child(div().text_size(13).font_medium().child(pr.title ?? ""))
+      .when(checks.length > 0, (el) => el.child(rule()).child(v_flex().gap(5).children(checks)))
+      .when(reviews.length > 0, (el) => el.child(rule()).child(v_flex().gap(5).children(reviews)))
+      .child(h_flex().pt(2).gap(6).items_center()
+        .when(this.slot("prs").has, (el) => el.child(this.cardButton(t, `qh-prc-open-${pane}-${l.id}`, "Open in GitHub panel", () => this.openPr(l), { solid: true })))
+        .when(open && c.runs.length > 0, (el) => el.child(this.cardButton(t, `qh-prc-rerun-${pane}-${l.id}`, busy ? "Re-running…" : "Re-run failed",
+          (cx) => this.rerun(l, cx), { tip: `gh run rerun --failed on ${c.runs.length} workflow run${c.runs.length === 1 ? "" : "s"}` })))
+        .child(div().flex_1())
+        .child(this.cardButton(t, `qh-prc-gh-${pane}-${l.id}`, "↗", () => openUrl(pr.url), { tip: "Open on GitHub" })));
+  }
+
+  // The Linear chip's card: status, priority, assignee, title; Open in Linear panel, ↗.
+  linearCard(t, pane, l) {
+    const s = l.issue;
+    const color = s.color ?? t[STATUS_COLOR[s.type]] ?? t.muted;
+    const meta = [s.priority > 0 ? s.priorityLabel : null, s.assignee ?? "Unassigned"].filter(Boolean).join(" · ");
+    const more = [s.project, s.cycle ? `Cycle ${s.cycle.number}` : null, s.due ? `due ${s.due}` : null].filter(Boolean).join(" · ");
+    return this.card(t, `qh-lc-${pane}`)
+      .child(h_flex().gap(8).items_center().child(this.pill(t, s.state, color))
+        .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted).child(meta))
+        .child(div().flex_none().font_family("monospace").text_size(11.5).text_color(t.dim).child(s.id)))
+      .child(div().text_size(13).font_medium().child(s.title ?? ""))
+      .when(Boolean(more), (el) => el.child(div().truncate().text_size(11.5).text_color(t.dim).child(more)))
+      .child(h_flex().pt(2).gap(6).items_center()
+        .when(this.slot("linear").has, (el) => el.child(this.cardButton(t, `qh-lc-open-${pane}`, "Open in Linear panel", () => this.openLinear(l), { solid: true })))
+        .child(div().flex_1())
+        .child(this.cardButton(t, `qh-lc-web-${pane}`, "↗", () => openUrl(s.url), { tip: "Open in Linear" })));
+  }
+
+  // ⋯: a menu of the repo's links (a Popover).
+  moreMenu(t, base, pane, items) {
+    const id = `qh-more-${pane}`;
+    return Popover.new(id).anchor("top_right").open(this.menuOpen === true)
+      .on_open_change((open, cx) => { this.menuOpen = open; cx.notify(); })
+      .trigger(chipBase(t, `${id}-t`).px(6).when(this.menuOpen === true, (el) => el.bg(t.hover).text_color(t.foreground))
+        .tooltip("Links").child("⋯"))
+      .content(v_flex().w(290).p(6).gap(1).rounded(10).bg(base.popover ?? base.raised).border_1().border_color(base.border).shadow_lg()
+        .text_size(12.5).text_color(base.foreground)
+        .children(items.map((it, i) => it === "-" ? div().h(1).mx(6).my(4).bg(base.border)
+          : it.head ? div().px(10).pt(6).pb(2).text_size(11).font_semibold().text_color(base.dim).child(it.head)
+          : h_flex().id(`${id}-i${i}`).px(10).py(6).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(base.hover))
+            .on_click((_e, cx) => { cx.stop_propagation(); this.menuOpen = false; it.on(); cx.notify(); })
+            .child(div().flex_none().w(12).text_size(11).text_color(it.color).child(it.glyph))
+            .child(div().flex_1().min_w(0).truncate().child(it.label))
+            .when(Boolean(it.sub), (el) => el.child(div().flex_none().max_w(140).truncate().text_size(11.5).text_color(base.dim).child(it.sub))))));
   }
 
   renderBar() {
@@ -598,10 +812,12 @@ export default class QuickLinks extends View {
     const unread = shared("linear.unread") ?? 0;
     const linearButton = panelButton("ql-linear-panel", "linear", "linear-panel", "linear", "Linear", unread,
       unread ? `${unread} unread Linear notification${unread === 1 ? "" : "s"}` : "Linear: your issues, the branch's project, notifications");
-    // PRs and Worktree together, then the focused branch's links, the editor last
-    // (unless the layout puts those in the pane headers).
+    // Worktree first (beside Herdr's Files and Changes), a rule, GitHub and
+    // Linear, then the focused branch's links, the editor last (unless the
+    // layout puts those in the pane headers).
+    const rule = () => div().w(1).h(16).mx(4).flex_none().bg(t.border);
     const tools = this.links.filter((l) => l.id === "worktree");
-    const web = this.shows() ? this.links.filter((l) => l.id !== "worktree") : [];
+    const web = this.shows() ? this.links.filter((l) => l.id !== "worktree" && !l.headerOnly) : [];
     // sheet: beside Herdr 0.1.19's sheet tabs, aligned with their Files and
     // Changes buttons (35px tab strip at the bottom of the row), no line under.
     const sheet = props()?.sheet === true;
@@ -610,10 +826,11 @@ export default class QuickLinks extends View {
       .when(!sheet, (el) => el.items_center().border_b(1).border_color(t.border))
       .child(h_flex().id("ql-content").flex_none().when(sheet, (el) => el.h(35)).when(!sheet, (el) => el.h_full()).gap(3).items_center()
         .on_size_change((size) => this.fit(size.width))
+        .children(tools.map(button))
+        .when(tools.length > 0 && Boolean(prsButton || linearButton), (el) => el.child(rule()))
         .when(Boolean(prsButton), (el) => el.child(prsButton))
         .when(Boolean(linearButton), (el) => el.child(linearButton))
-        .children(tools.map(button))
-        .when(web.length > 0 && (Boolean(prsButton) || tools.length > 0), (el) => el.child(div().w(1).h(16).mx(4).bg(t.border)))
+        .when(web.length > 0 && (Boolean(prsButton || linearButton) || tools.length > 0), (el) => el.child(rule()))
         .children(web.map(button)));
   }
 
@@ -633,22 +850,27 @@ export default class QuickLinks extends View {
     const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || title || p.program?.name || "terminal";
     const pic = programIcon(p.program, 14, p.focused ? t.foreground : t.dim);
     const st = p.status;
-    const w = this.width;
-    const keep = (l) => w >= 620 ? true
-      : w >= 460 ? l.id !== "repo" && l.id !== "editor" && l.id !== "finder"
-      : w >= 340 ? l.id === "pr" || l.id.startsWith("pr-issue-") || l.id === "cleanup"
-      : false;
-    const chips = this.links.filter((l) => l.id !== "worktree").filter(keep);
-    const counts = p.cwd ? gitCounts(C.git.get(`${spaces().find((s) => s.tabs?.some((x) => x.id === p.tab))?.machine ?? ""}|${p.cwd}`)?.value) : { text: "" };
-    const iconOnly = (l) => l.id === "repo" || l.id === "editor" || l.id === "finder";
-    const chip = (l) => chipBase(t, `qh-${pane}-${l.id}`).when(iconOnly(l), (el) => el.px(5))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => { cx.stop_propagation(); this.activate(l); })
-      .tooltip(l.tip)
-      .child(svg(icon(l.icon)).size(13).text_color(!l.color || background ? t.muted : l.color.startsWith("#") ? l.color : t[l.color]))
-      .when(!iconOnly(l), (el) => el.child(div().max_w(170).truncate().child(l.label)))
-      .when(!iconOnly(l) && Boolean(l.note), (el) => el.child(div().flex_none().text_size(10.5).text_color(background ? t.dim : base[l.noteColor] ?? t.dim).child(l.note)))
-      .when(Boolean(l.dot), (el) => el.child(div().size(6).rounded(3).flex_none().bg(base[l.dot])));
+    const machine = spaces().find((s) => s.tabs?.some((x) => x.id === p.tab))?.machine ?? null;
+    const counts = p.cwd ? gitCounts(C.git.get(`${machine ?? ""}|${p.cwd}`)?.value) : { text: "" };
+    const chips = this.headerChips(p, machine);
+    const ink = (c) => !c || background ? t.muted : c.startsWith("#") ? c : t[c] ?? t.muted;
+    const chip = (l) => {
+      if (l.id === "more") return this.moreMenu(t, base, pane, l.items);
+      const mode = l.mode, icons = mode === "icon";
+      let el = chipBase(t, `qh-${pane}-${l.id}`).when(icons, (el) => el.px(5))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { cx.stop_propagation(); l.click ? l.click(cx) : this.activate(l); })
+        .when(!l.card, (el) => el.tooltip(l.tip))
+        .child(l.glyph ? div().flex_none().text_size(l.glyph === "●" ? 9 : 11).text_color(ink(l.color)).child(l.glyph)
+          : svg(icon(l.icon)).size(13).text_color(ink(l.color)))
+        .when(!icons && Boolean(l.label), (el) => el.child(div().max_w(170).truncate().child(l.label)))
+        .when(!icons && Boolean(l.note), (el) => el.child(div().flex_none().text_size(10.5).text_color(background ? t.dim : base[l.noteColor] ?? t.dim).child(l.note)))
+        // PR: "✕ 1/14 · changes" in full, else the CI dot.
+        .when(mode === "full" && Boolean(l.extra), (el) => el.child(div().flex_none().text_size(11).text_color(background ? t.dim : base[l.extra.color] ?? t.dim).child(l.extra.text)))
+        .when(Boolean(l.dot) && !(mode === "full" && l.extra), (el) => el.child(div().size(6).rounded(3).flex_none().bg(base[l.dot])));
+      if (l.card) el = HoverCard.new(`qh-card-${pane}-${l.id}`).anchor("top_right").open_delay(450).close_delay(250).trigger(el).content(l.card);
+      return el;
+    };
     const button = (id, glyph, command, args) => div().id(id).p(3).rounded(4).text_color(t.dim)
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click((_e, cx) => { cx.stop_propagation(); run(command, args); })
