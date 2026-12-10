@@ -3,7 +3,7 @@
 Linear in a side panel. The top bar's **Linear** button toggles it and counts
 unread notifications.
 
-![The Linear panel on its Project tab](screenshot.png)
+![The Linear panel on its Mine tab: the cycle, then issues grouped by status, one showing its hover actions](screenshot.png)
 
 ## Tabs
 

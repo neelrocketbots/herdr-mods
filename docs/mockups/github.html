@@ -25,6 +25,24 @@
   .stabs .s .n { color: var(--dim); font-size: 10.5px; }
   .needs { margin: 6px; padding: 8px 10px; border-radius: 8px; background: var(--raised); gap: 6px; }
   .needs .row { gap: 8px; font-size: 12px; }
+  .filt { padding: 2px 10px 6px; gap: 6px; }
+  .filt .fi, .filt .so { height: 26px; border: 1px solid var(--border); border-radius: 7px; display: flex; align-items: center; padding: 0 9px; font-size: 11.5px; color: var(--dim); }
+  .filt .so { color: var(--muted); }
+  .mono { font-family: var(--mono); font-size: 11px; }
+  .rv { font-size: 11px; flex: none; } .ci { font: 10.5px var(--mono); padding: 1px 6px; border-radius: 5px; flex: none; }
+  .pill { font-size: 10.5px; padding: 1px 8px; border-radius: 99px; line-height: 15px; }
+  .acts { position: absolute; right: 8px; bottom: 6px; gap: 5px; padding-left: 10px; background: var(--hover); }
+  .ab { font-size: 11px; color: var(--fg); border: 1px solid var(--border); background: var(--bg); border-radius: 6px; padding: 2px 8px; }
+  /* detail */
+  .dh { padding: 4px 14px 10px; gap: 7px; }
+  .st { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: #6fbf7322; color: var(--green); }
+  .dtitle { font-size: 14.5px; font-weight: 600; line-height: 1.35; }
+  .btnp { white-space: nowrap; font-size: 11.5px; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border); }
+  .btnp.go { background: #2f7d46; border-color: #2f7d46; color: #fff; font-weight: 600; }
+  .dtabs { gap: 16px; padding: 0 14px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--dim); }
+  .dtabs span { padding: 7px 0; } .dtabs .on { color: var(--fg); font-weight: 600; border-bottom: 2px solid var(--fg); }
+  .sec { padding: 10px 14px 0; gap: 7px; } .sec h4 { font-size: 11px; font-weight: 600; color: var(--dim); }
+  .av { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: #141518; flex: none; }
 </style></head>
 <body style="padding:24px">
 <div class="row sheet" id="sheet"></div>
@@ -39,13 +57,27 @@ const svgI = {
   bell: '<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 11V7a4 4 0 0 1 8 0v4l1 1.5H3z"/><path d="M6.5 14h3"/></svg>',
 };
 const G = "var(--green)", R = "var(--red)", Y = "var(--yellow)", P = "var(--purple)", D = "var(--dim)";
-const SUBS = { prs: [["needs","Needs you","5"],["review","Review","3"],["mine","Mine","4"]],
+const SUBS = { prs: [["needs","Needs you","5"],["review","Review","3"],["mine","Mine","4"],["done","Done","12"]],
   issues: [["assigned","Assigned","4"],["mentioned","Mentioned","2"],["created","Created","3"]],
   actions: [["runs","Runs","8"],["alerts","Alerts","7"]] };
 const head = (parent, sub) => `<div class="head row"><b style="font-weight:500">GitHub</b><div class="grow"></div><span class="dim" style="font-size:11px">updated 1m ago</span><span class="muted">↻</span></div>
 <div class="ptabs row">${[["prs","PRs","5"],["issues","Issues","6"],["actions","Actions","2",true]]
   .map(([id,l,n,red]) => `<div class="p ${parent===id?"on":""}">${l}<span class="n ${red?"red":""}">${n}</span></div>`).join("")}</div>
-<div class="stabs row">${SUBS[parent].map(([id,l,n]) => `<div class="s ${sub===id?"on":""}">${l}<span class="n">${n}</span></div>`).join("")}</div>`;
+<div class="stabs row">${SUBS[parent].map(([id,l,n]) => `<div class="s ${sub===id?"on":""}">${l}<span class="n">${n}</span></div>`).join("")}</div>
+${parent==="prs" ? `<div class="filt row"><div class="fi grow">Filter PRs that need you</div><div class="so">⇅ Sort</div></div>` : ""}`;
+// Three-line PR rows: title with review and CI badges; number, repo, author,
+// size and age; labels as round pills (the hover actions sit on this line).
+const REV = { review: ["○ review", D], approved: ["✓ approved", G], changes: ["✎ changes", R], draft: ["draft", D] };
+const CI = { pass: (n) => [`✓ ${n}`, G, "#6fbf7322"], fail: (n) => [`× ${n}`, R, "#d9675f26"], run: (n) => [`◌ ${n}`, Y, "#e0c05a22"] };
+const pr3 = ({ title, num, repo, who = "", note = "", add, del, age, rev, ci, labels = [], hl, acts }) => {
+  const [rw, rc] = REV[rev] ?? ["", D], [cw, cc, cb] = ci ? CI[ci[0]](ci[1]) : [];
+  return `<div class="row2 col ${hl?"hl":""}" style="position:relative">
+  <div class="row" style="gap:7px"><span style="color:${rev==="draft"?D:G}">${svgI.pr}</span><span class="grow trunc">${title}</span>${rw?`<span class="rv" style="color:${rc}">${rw}</span>`:""}${cw?`<span class="ci" style="color:${cc};background:${cb}">${cw}</span>`:""}</div>
+  <div class="meta row" style="padding-left:21px"><span class="mono">#${num}</span><span>${repo}</span>${who?`<span>${who}</span>`:""}${note}<span class="grow"></span><span class="mono"><span style="color:${G}">+${add}</span> <span style="color:${R}">−${del}</span></span><span>${age}</span></div>
+  <div class="row" style="padding-left:21px;gap:5px;height:20px">${labels.map(([l,c]) => `<span class="pill" style="background:${c}22;color:${c}">${l}</span>`).join("")}</div>
+  ${acts ? `<div class="acts row">${acts.map((a) => `<span class="ab">${a}</span>`).join("")}</div>` : ""}
+</div>`;
+};
 const pr = (title, ref, meta, dot, hl) => `<div class="row2 col ${hl?"hl":""}"><div class="row" style="gap:7px"><span style="color:${G}">${svgI.pr}</span><span class="grow trunc">${title}</span>${dot?`<span class="dot" style="background:${dot}"></span>`:""}<span class="dim">↗</span></div><div class="meta row" style="padding-left:21px"><span>${ref}</span>${meta}</div></div>`;
 const iss = (title, ref, meta, labels = [], linked = "") => `<div class="row2 col"><div class="row" style="gap:7px"><span style="color:${G}">${svgI.issue}</span><span class="grow trunc">${title}</span><span class="dim">↗</span></div><div class="meta row" style="padding-left:21px"><span>${ref}</span>${labels.map(([l,c]) => `<span class="tag" style="background:${c}22;color:${c}">${l}</span>`).join("")}${meta}${linked}</div></div>`;
 const run = (icon, color, wf, branch, meta, actions = "", hl) => `<div class="row2 col ${hl?"hl":""}"><div class="row" style="gap:7px"><span style="color:${color}">${icon}</span><span class="grow trunc">${wf}</span>${actions}</div><div class="meta row" style="padding-left:21px"><span>${branch}</span>${meta}</div></div>`;
@@ -53,12 +85,13 @@ const run = (icon, color, wf, branch, meta, actions = "", hl) => `<div class="ro
 const panels = {
   needs: ["prs", "needs", "PRs › Needs you", "your PRs that need you, review requests", `
     <div class="grp">Your PRs</div>
-    ${pr("Add invoice export to billing", "web-app#482", `<span style="color:${R}">CI failing · Unit tests</span><span class="grow"></span><span>12m</span>`, "var(--red)", true)}
-    ${pr("Retry webhooks with backoff", "api#1207", `<span style="color:${Y}">changes requested · 2 threads</span><span class="grow"></span><span>1h</span>`, "var(--green)")}
-    ${pr("Chart tooltips for the revenue graph", "web-app#479", `<span style="color:${G}">approved · ready to merge</span><span class="grow"></span><span>3h</span>`, "var(--green)")}
+    ${pr3({ title: "Add invoice export to billing", num: 482, repo: "web-app", add: 219, del: 13, age: "12m", rev: "review", ci: ["fail", "2/14"], labels: [["billing", "#8fb3e8"], ["feature", "#b48ce0"]], hl: true, acts: ["Copy link", "Check out ▾"] })}
+    ${pr3({ title: "Retry webhooks with backoff", num: 1207, repo: "api", note: `<span style="color:${Y}">2 threads</span>`, add: 96, del: 40, age: "1h", rev: "changes", ci: ["pass", 9], labels: [["reliability", "#e0a85a"]] })}
+    ${pr3({ title: "Chart tooltips for the revenue graph", num: 479, repo: "web-app", add: 58, del: 7, age: "3h", rev: "approved", ci: ["pass", 14], labels: [["ui", "#6fbf73"]] })}
     <div class="grp">Review requested</div>
-    ${pr("Fix timezone drift in monthly reports", "web-app#477", `<span>sam-k</span><span>+84 −12</span><span class="grow"></span><span>2h</span>`, "var(--green)")}
+    ${pr3({ title: "Fix timezone drift in monthly reports", num: 477, repo: "web-app", who: "sam-k", add: 84, del: 12, age: "2h", rev: "review", ci: ["run", "6/14"], labels: [["bug", "#d9675f"], ["reports", "#8fb3e8"]] })}
     <div class="fold row">▸ Waiting on others (6)</div>`],
+  detail: ["prs", "needs", "PR detail", "summary, files, checks, timeline and the actions", null],
   review: ["prs", "review", "PRs › Review", "review requests: size, re-review, team", `
     ${pr("Fix timezone drift in monthly reports", "web-app#477", `<span>sam-k</span><span>+84 −12</span><span style="color:${Y}">re-review</span><span class="grow"></span><span>2h</span>`, "var(--green)", true)}
     ${pr("Cache exchange rates per request", "api#1203", `<span>lee</span><span>+310 −40</span><span>team: billing</span><span class="grow"></span><span>5h</span>`, "var(--yellow)")}
@@ -88,11 +121,27 @@ const panels = {
     <div class="fold row">▸ 4 more</div>`],
 };
 const only = new URLSearchParams(location.search).get("v");
-const order = only ? [only] : ["needs", "review", "issues", "actions", "alerts"];
+const order = only ? [only] : ["needs", "detail", "review", "issues", "actions", "alerts"];
 if (only) document.body.style.background = "transparent";
+const detail = () => `<div class="head row"><span class="muted">← PRs</span><div class="grow"></div><span class="dim" style="font-size:11px">Copy link</span><span class="muted">↗</span></div>
+<div class="dh col"><div class="row" style="gap:8px;font-size:11.5px"><span class="st">Open</span><span class="mono muted">#482</span><span class="dim">web-app · you · 2d</span></div>
+<div class="dtitle">Add invoice export to billing</div>
+<div class="mono dim trunc">feat/web-128-invoice-export → main</div>
+<div class="row" style="gap:6px;margin-top:3px"><span class="btnp go">Squash and merge ▾</span><span class="btnp">Check out ▾</span><span class="btnp">⋯</span></div></div>
+<div class="dtabs row"><span class="on">Summary</span><span>Files 7</span><span>Checks 14</span><span>Timeline 11</span></div>
+<div class="sec col"><h4>Reviewers</h4>
+${[["SK","#8fb3e8","sam-k",`<span style="color:${G}">✓ approved</span>`],["LE","#e0a85a","lee",`<span style="color:${R}">✎ changes</span>`],["MA","#b48ce0","mara",`<span class="dim">○ pending</span>`]].map(([i,c,n,v]) => `<div class="row" style="gap:8px;font-size:12px"><span class="av" style="background:${c}">${i}</span><span class="grow">${n}</span>${v}</div>`).join("")}</div>
+<div class="sec col"><div class="row"><h4 class="grow">Checks</h4><span style="font-size:11.5px;color:${R}">2 failed · 12 passed</span></div>
+<div class="row" style="gap:2px;height:5px">${Array.from({length:14},(_,i)=>`<span class="grow" style="height:5px;border-radius:2px;background:${i<2?"var(--red)":"var(--green)"}"></span>`).join("")}</div>
+<div class="row" style="gap:7px;font-size:12px"><span style="color:${R}">×</span><span class="grow">CI · Unit tests</span><span class="btnp" style="padding:2px 8px;font-size:11px">Re-run failed</span></div></div>
+<div class="sec col"><h4>Description</h4><div class="muted" style="font-size:12px;line-height:1.5">Adds a CSV and PDF export to the billing page, streamed so invoices over 10k rows don't time out.</div></div>
+<div class="sec col"><h4>Linked</h4><div class="row" style="gap:8px;font-size:12px"><span class="mono" style="color:var(--accent)">WEB-128</span><span class="grow trunc">Export invoices from billing</span><span class="dim">In Review</span></div></div>
+<div class="sec col"><div class="row"><h4 class="grow">Latest comments</h4><span class="dim" style="font-size:11px">1 unresolved</span></div>
+<div class="row" style="gap:8px;align-items:flex-start;font-size:12px"><span class="av" style="background:#e0a85a">LE</span><div class="col grow" style="gap:2px"><div><b style="font-weight:600">lee</b> <span class="dim">export.ts:42 · 1h</span></div><div class="muted">Stream rows instead of building the whole file in memory?</div><div class="row dim" style="gap:10px;font-size:11px"><span>Reply</span><span>Resolve</span><span>Send to agent</span></div></div></div></div>`;
 document.getElementById("sheet").innerHTML = order.map((k) => {
   const [parent, sub, name, cap, body] = panels[k];
-  return `<div class="col">${only ? "" : `<div class="cap"><b>${name}</b> · ${cap}</div>`}<div class="side">${head(parent, sub)}<div class="col" style="padding:6px;gap:1px;overflow:hidden">${body}</div></div></div>`;
+  const inner = k === "detail" ? detail() : `${head(parent, sub)}<div class="col" style="padding:6px;gap:1px;overflow:hidden">${body}</div>`;
+  return `<div class="col">${only ? "" : `<div class="cap"><b>${name}</b> · ${cap}</div>`}<div class="side">${inner}</div></div>`;
 }).join("");
 </script>
 <script src="icons.js"></script>

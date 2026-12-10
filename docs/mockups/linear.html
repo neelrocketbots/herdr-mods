@@ -12,15 +12,31 @@
   .bar { height: 4px; border-radius: 2px; background: var(--input); flex: 1; overflow: hidden; } .bar span { display: block; height: 100%; border-radius: 2px; }
   .ms { font-size: 11.5px; color: var(--muted); gap: 8px; }
   .nt { padding: 7px 10px; gap: 2px; border-radius: 7px; }
+  .i3 { padding: 8px 8px; gap: 3px; border-radius: 8px; position: relative; } .i3.hl { background: var(--hover); }
+  .pg { width: 16px; flex: none; font-size: 12px; font-weight: 700; }
+  .est { font-size: 11px; padding: 0 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--muted); }
+  .pill { font-size: 10.5px; padding: 1px 8px; border-radius: 99px; line-height: 15px; }
+  .acts { position: absolute; right: 8px; bottom: 6px; gap: 5px; padding-left: 10px; background: var(--hover); display: flex; }
+  .ab { font-size: 11px; color: var(--fg); border: 1px solid var(--border); background: var(--bg); border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+  .ctl { padding: 4px 8px 4px; gap: 6px; } .ctl .fi, .ctl .so { height: 26px; border: 1px solid var(--border); border-radius: 7px; display: flex; align-items: center; padding: 0 9px; font-size: 11.5px; color: var(--dim); white-space: nowrap; }
+  .ctl .so { color: var(--muted); }
 </style></head>
 <body style="padding:20px">
-<div class="side col" style="width:420px;height:560px" id="panel"></div>
+<div class="side col" style="width:420px;height:600px" id="panel"></div>
 <script>
 const tab = new URLSearchParams(location.search).get("tab") || "project";
 const Y = "#e0c05a", W = "#c9cbd0", O = "#e0a85a";
 const issue = (title, id, st, color, who, extra = "", note = "", hl = false) => `<div class="li col ${hl ? "hl" : ""}">
   <div class="row" style="gap:6px">${note}<span class="grow trunc">${title}</span><span class="act">worktree</span><span class="act">↗</span></div>
   <div class="meta row"><span>${id}</span><span class="st"><i style="background:${color}"></i>${st}</span><span>${who}</span>${extra}</div></div>`;
+// Mine rows: priority, title, due, estimate; ID, project, sub-issues, age;
+// linked PRs and labels as round pills (hover actions sit on this line).
+const issue3 = ({ pri = ["", "var(--dim)"], title, due = "", dueC = "var(--dim)", est, id, project = "", subs = "", age, prs = [], labels = [], hl, acts }) => `<div class="i3 col ${hl ? "hl" : ""}">
+  <div class="row" style="gap:8px"><span class="pg" style="color:${pri[1]}">${pri[0]}</span><span class="grow trunc">${title}</span>${due ? `<span style="font-size:11.5px;color:${dueC}">${due}</span>` : ""}${est != null ? `<span class="est">${est}</span>` : ""}</div>
+  <div class="meta row" style="padding-left:24px;gap:7px"><span class="muted">${id}</span><span class="trunc">${project}</span>${subs ? `<span>◫ ${subs}</span>` : ""}<span class="grow"></span><span>${age}</span></div>
+  <div class="row" style="padding-left:24px;gap:6px;height:20px;font-size:11.5px">${prs.map(([n, c]) => `<span style="color:${c}">#${n}</span>`).join("")}${labels.map(([l, c]) => `<span class="pill" style="background:${c}22;color:${c}">${l}</span>`).join("")}</div>
+  ${acts ? `<div class="acts">${acts.map((a) => `<span class="ab">${a}</span>`).join("")}</div>` : ""}
+</div>`;
 const tabs = `<div class="tabs row"><div class="t row ${tab === "mine" ? "on" : ""}">Mine<span class="dim">5</span></div>
   <div class="t row ${tab === "project" ? "on" : ""}">Project<span class="dim">42%</span></div>
   <div class="t row ${tab === "inbox" ? "on" : ""}">Inbox<span class="dim">3</span></div></div>`;
@@ -40,15 +56,14 @@ const body = {
     ${issue("Email an invoice from the export menu", "WEB-141", "Todo", W, "mara")}
     ${issue("Backfill export audit log", "API-77", "Todo", W, "unassigned")}
     <div class="grp">▸ Done  6</div>`,
-  mine: `<div class="grp">▾ In progress  1</div>
-    ${issue("CSV export for the invoices table", "WEB-128", "In Progress", Y, "Billing: Invoice exports", "", "", true)}
-    <div class="grp">▾ Todo  3</div>
-    ${issue("Export button permissions", "WEB-140", "Todo", W, "Billing: Invoice exports", "", `<span style="font-size:11px;color:var(--red)">!! overdue</span>`)}
-    ${issue("Chart tooltips clip at the right edge", "WEB-131", "Todo", W, "", "", `<span style="font-size:11px;color:var(--yellow)">due 6 Dec</span>`)}
-    ${issue("Dropdown keyboard navigation", "UI-91", "Todo", W, "Design system")}
-    <div class="grp">▾ Triage  1</div>
-    ${issue("Timezone drift in monthly reports", "WEB-145", "Triage", O, "")}
-    <div class="grp">▸ Backlog  12</div>`,
+  mine: `<div class="ctl row"><div class="fi grow">Filter your issues</div><div class="so">Group: status ▾</div><div class="so">⇅ Priority</div></div>
+    <div class="card col" style="margin-top:2px"><div class="row" style="gap:8px;font-size:11.5px"><span class="grow">Cycle 48 · 4 days left</span><span class="muted">13 of 21 points</span></div><div class="bar" style="flex:none;width:100%"><span style="width:62%;background:var(--accent)"></span></div></div>
+    <div class="grp">● In Progress  1</div>
+    ${issue3({ pri: ["!!", "var(--orange)"], title: "CSV export for the invoices table", due: "due 12 Dec", dueC: Y, est: 3, id: "WEB-128", project: "Billing: Invoice exports", subs: "2/3", age: "2d", prs: [[482, "var(--green)"]], labels: [["feature", "#b48ce0"], ["billing", "#8fb3e8"]], hl: true, acts: ["In Progress ▾", "Open worktree", "Copy branch"] })}
+    <div class="grp">○ Todo  3</div>
+    ${issue3({ pri: ["!!!", "var(--red)"], title: "Export button permissions", due: "overdue", dueC: "var(--red)", est: 2, id: "WEB-140", project: "Billing: Invoice exports", age: "4d", labels: [["security", "#d9675f"]] })}
+    ${issue3({ pri: ["!", "var(--dim)"], title: "Chart tooltips clip at the right edge", due: "due 15 Dec", est: 1, id: "WEB-131", project: "Reporting", age: "1w", prs: [[479, "var(--dim)"]], labels: [["ui", "#6fbf73"]] })}
+    ${issue3({ pri: ["!", "var(--dim)"], title: "Dropdown keyboard navigation", est: 2, id: "UI-91", project: "Design system", age: "2w", labels: [["a11y", "#e0a85a"]] })}`,
   inbox: [["sam-k", "mentioned you", "WEB-128 CSV export for the invoices table", "@you can the export stream rows instead of building the whole file?", "12m", false],
     ["mara", "commented", "WEB-141 Email an invoice from the export menu", "Design is ready in Figma, see the second frame.", "1h", false],
     ["lee", "posted a project update", "Billing: Invoice exports", "", "3h", false],

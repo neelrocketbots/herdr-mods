@@ -1,23 +1,39 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>
+  /* quick-links: the top bar buttons, and a pane header with the PR and Linear
+     chips, the PR's hover card open. Made-up data. */
+  .ph { height: 32px; padding: 0 10px; gap: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--chrome); font-size: 12px; color: var(--muted); }
+  .chip { height: 22px; padding: 0 7px; gap: 5px; border-radius: 6px; display: flex; align-items: center; white-space: nowrap; }
+  .chip.on { background: var(--raised); color: var(--fg); }
+  .mono { font-family: var(--mono); font-size: 11px; }
+  .card { width: 330px; padding: 12px 14px; gap: 8px; font-size: 12px; border: 1px solid var(--border); border-radius: 10px; background: #1d1e22; }
+  .b { font-size: 11px; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--border); color: var(--fg); white-space: nowrap; }
+</style></head>
 <body style="padding:20px">
-<div class="col" style="width:880px;align-items:flex-end;gap:10px">
-  <div class="dialog" style="width:340px;padding:12px 14px;font-size:12px;box-shadow:none;align-self:flex-start;margin-left:360px">
-    <div style="color:var(--fg)">draft: Add invoice export to billing</div>
-    <div class="dim" style="margin-top:4px">CI failing: Unit tests · click opens the failing run</div>
-  </div>
-  <div class="topbar row" style="width:880px;border:1px solid var(--border);border-radius:10px;justify-content:flex-end">
+<div class="col" style="width:880px;gap:14px">
+  <div class="topbar row" style="width:880px;border:1px solid var(--border);border-radius:10px">
     <div class="btn row"><i data-i="file"></i>Files</div>
     <div class="btn row"><i data-i="changes"></i>Changes</div>
+    <div class="btn row on"><i data-i="worktree"></i>Worktree<span class="count">3</span></div>
+    <div class="sep"></div>
     <div class="btn row"><i data-i="github"></i>GitHub<span class="count">3</span></div>
     <div class="btn row"><i data-i="linear"></i>Linear<span class="count">2</span></div>
-    <div class="btn row"><i data-i="worktree"></i>Worktree<span class="count">3</span></div>
-    <div class="sep"></div>
-    <div class="btn row"><i data-i="github"></i>web-app</div>
-    <div class="btn row on"><i data-i="pr" style="color:var(--dim)"></i>#482<span class="dot red" style="width:6px;height:6px"></span></div>
-    <div class="btn row"><i data-i="pr" style="color:var(--green)"></i>ui#91<span class="dot green" style="width:6px;height:6px"></span></div>
-    <div class="btn row"><i data-i="linear" style="color:#0f9d58"></i>WEB-128 · In Review<span style="font-size:11px;color:var(--yellow)">due 6 Dec</span></div>
-    <div class="btn row"><i data-i="editor"></i>Zed</div>
+  </div>
+  <div class="ph row">
+    <span class="dim mono">~/code/web-app/.worktrees/WEB-128</span><div class="grow"></div>
+    <div class="chip"><i data-i="github"></i>web-app</div>
+    <div class="chip on mono"><i data-i="pr" style="color:var(--green)"></i>#482 <span style="color:var(--red)">× 2/14</span> <span style="color:var(--yellow)">· changes</span></div>
+    <div class="chip"><i data-i="linear" style="color:#0f9d58"></i>WEB-128 · In Review</div>
+    <div class="chip" style="color:var(--accent)">Preview ↗</div>
+    <div class="chip">Storybook</div>
+    <div class="chip">⋯</div>
+    <div class="chip"><i data-i="editor"></i></div>
+  </div>
+  <div class="card col" style="margin-left:330px;margin-top:-8px">
+    <div class="row" style="gap:7px"><span class="mono muted">#482</span><span class="grow trunc" style="color:var(--fg)">Add invoice export to billing</span></div>
+    <div class="row" style="gap:7px"><span style="color:var(--red)">×</span><span class="grow muted">CI · Unit tests, Lint</span><span class="dim">2 of 14 failed</span></div>
+    <div class="row" style="gap:7px"><span style="color:var(--red)">✎</span><span class="grow muted">lee asked for changes</span><span class="dim">1h</span></div>
+    <div class="row" style="gap:6px;margin-top:2px"><span class="b">Open in GitHub panel</span><span class="b">Re-run failed</span><div class="grow"></div><span class="dim">↗</span></div>
   </div>
 </div>
 <script src="icons.js"></script>

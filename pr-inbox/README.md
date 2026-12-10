@@ -5,7 +5,10 @@ and a PR's detail with the actions to move it along (merge, ready, close,
 re-run, reply, resolve, check out). The top bar's **GitHub** button toggles it and counts
 what needs you.
 
-![The GitHub panel on PRs › Needs you](screenshot.png)
+<p>
+  <img src="screenshot.png" alt="The GitHub panel on PRs › Needs you, with CI and review badges and labels" width="49%">
+  <img src="detail.png" alt="A PR's detail: merge and check out, reviewers, checks, description, linked issue and a comment thread" width="49%">
+</p>
 
 ## Tabs
 
