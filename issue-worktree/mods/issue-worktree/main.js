@@ -891,8 +891,34 @@ export default class IssueWorktree extends View {
     const line1 = h_flex().gap(7).items_center().overflow_hidden()
       .child(div().id(`iw-dot-${i}`).flex_none().size(8).rounded(4).bg(dot).tooltip(agent ? `${agentWords(agent)}${agent.since ? ` · ${lasted(agent.since)}` : ""}` : "No agent running"))
       .child(h_flex().flex_1().min_w(0).gap(6).items_center()
-        .child(div().id(`iw-name-${i}`).min_w(0).max_w(200).truncate().font_medium().text_color(t.foreground).tooltip(tilde(c.path)).child(label))
+        .child(div().id(`iw-name-${i}`).min_w(0).truncate().font_medium().text_color(t.foreground).tooltip(tilde(c.path)).child(label))
         .when(Boolean(c.status?.title) && c.status.title !== label && !panel, (el) => el.child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(c.status.title))))
+      .child(div().flex_none().text_size(11.5).text_color(there ? t.accent : t.dim).child(there ? "open" : c.at > 0 ? ago(c.at * 1000) : ""))
+      .when(panel, (el) => el.child(div().id(`iw-chev-${i}`).flex_none().w(18).h(18).flex().items_center().justify_center().rounded(5)
+        .text_size(11).text_color(expanded ? t.foreground : t.dim).cursor_pointer().hover((s) => s.bg(t.raised).text_color(t.foreground))
+        .tooltip(expanded ? "Collapse" : "Details: agent, changes, branch")
+        .on_click((_e, cx) => { cx.stop_propagation(); this.toggleExpand(c, cx); })
+        .child(expanded ? "▾" : "▸")));
+
+    // Line two: the agent, uncommitted count, ahead/behind, last commit.
+    const line2 = h_flex().gap(8).pl(15).items_center().overflow_hidden().text_size(11.5).text_color(t.dim)
+      .child(div().id(`iw-agent-${i}`).flex_none().text_color(agent ? dot : t.dim)
+        .when(Boolean(agent), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground))
+          .tooltip(`${agent.tab_name || agent.space_name}: go to it`)
+          .on_click((_e, cx) => { cx.stop_propagation(); run("agent.focus", { terminal: agent.address }); }))
+        .child(agent?.since && agent.status !== "idle" ? `${agentWords(agent)} · ${lasted(agent.since)}` : agentWords(agent)))
+      .when(Boolean(st?.dirty), (el) => el.child(div().flex_none().text_color(t.ansi3).child(`● ${st.dirty} changed`)))
+      .when(Boolean(syncWords(st)), (el) => el.child(div().id(`iw-sync-${i}`).flex_none().font_family(this.mono).text_size(11)
+        .tooltip(st.upstream ? `Against ${st.upstream}` : `Against ${st.base}; not pushed yet`).child(syncWords(st))))
+      .when(Boolean(st?.subject), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(st.subject)))
+      .when(!st, (el) => el.child(div().flex_1().min_w(0).truncate().child(c.branch && c.branch !== label ? c.branch : "")))
+      .when(working, (el) => el.child(h_flex().flex_none().gap(5).items_center().px(5).text_size(11).text_color(t.muted)
+        .child(svg("mods/issue-worktree/spinner.svg").size(12).text_color(t.working ?? t.accent).spin(900)).child(this.busy ?? "Working…")));
+
+
+    // Line three: the PR and Linear chips, then the hover actions on the right
+    // (always there, faded, so the row never changes size).
+    const line3 = h_flex().gap(7).pl(15).items_center().overflow_hidden()
       .when(Boolean(pr), (el) => el.child(h_flex().id(`iw-pr-${i}`).flex_none().gap(4).items_center().px(5).py(1).rounded(5)
         .text_size(11).font_family(this.mono).text_color(pr.isDraft ? t.dim : t[PR_COLOR[pr.state]] ?? t.muted).cursor_pointer().hover((s) => s.bg(t.raised))
         .tooltip(`${pr.title}${ci ? ` · ${CI_WORD[ci.state]}` : ""}`)
@@ -919,28 +945,7 @@ export default class IssueWorktree extends View {
         // The dialog's rows have no expanded view: rename and remove sit here, the same way.
         .when(!panel, (el) => el
           .child(action(`iw-rn-${i}`, "rename", (cx) => { if (this.hoverPath === c.path) this.startRename(c, cx); }))
-          .child(action(`iw-rm-${i}`, "remove", (cx) => { if (this.hoverPath === c.path) this.askRemove(c, cx); }, t.ansi1)))))
-      .child(div().flex_none().text_size(11.5).text_color(there ? t.accent : t.dim).child(there ? "open" : c.at > 0 ? ago(c.at * 1000) : ""))
-      .when(panel, (el) => el.child(div().id(`iw-chev-${i}`).flex_none().w(18).h(18).flex().items_center().justify_center().rounded(5)
-        .text_size(11).text_color(expanded ? t.foreground : t.dim).cursor_pointer().hover((s) => s.bg(t.raised).text_color(t.foreground))
-        .tooltip(expanded ? "Collapse" : "Details: agent, changes, branch")
-        .on_click((_e, cx) => { cx.stop_propagation(); this.toggleExpand(c, cx); })
-        .child(expanded ? "▾" : "▸")));
-
-    // Line two: the agent, uncommitted count, ahead/behind, last commit.
-    const line2 = h_flex().gap(8).pl(15).items_center().overflow_hidden().text_size(11.5).text_color(t.dim)
-      .child(div().id(`iw-agent-${i}`).flex_none().text_color(agent ? dot : t.dim)
-        .when(Boolean(agent), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground))
-          .tooltip(`${agent.tab_name || agent.space_name}: go to it`)
-          .on_click((_e, cx) => { cx.stop_propagation(); run("agent.focus", { terminal: agent.address }); }))
-        .child(agent?.since && agent.status !== "idle" ? `${agentWords(agent)} · ${lasted(agent.since)}` : agentWords(agent)))
-      .when(Boolean(st?.dirty), (el) => el.child(div().flex_none().text_color(t.ansi3).child(`● ${st.dirty} changed`)))
-      .when(Boolean(syncWords(st)), (el) => el.child(div().id(`iw-sync-${i}`).flex_none().font_family(this.mono).text_size(11)
-        .tooltip(st.upstream ? `Against ${st.upstream}` : `Against ${st.base}; not pushed yet`).child(syncWords(st))))
-      .when(Boolean(st?.subject), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(st.subject)))
-      .when(!st, (el) => el.child(div().flex_1().min_w(0).truncate().child(c.branch && c.branch !== label ? c.branch : "")))
-      .when(working, (el) => el.child(h_flex().flex_none().gap(5).items_center().px(5).text_size(11).text_color(t.muted)
-        .child(svg("mods/issue-worktree/spinner.svg").size(12).text_color(t.working ?? t.accent).spin(900)).child(this.busy ?? "Working…")));
+          .child(action(`iw-rm-${i}`, "remove", (cx) => { if (this.hoverPath === c.path) this.askRemove(c, cx); }, t.ansi1)))));
 
     // A merged PR: when, and whether it's safe to clean up.
     const unpushedWord = c.unpushed == null ? "checking…" : c.unpushed ? plural(c.unpushed, "unpushed commit") : null;
@@ -964,6 +969,7 @@ export default class IssueWorktree extends View {
       .on_hover((on, cx) => { const was = this.hoverPath; this.hoverPath = on ? c.path : was === c.path ? null : was; if (this.hoverPath !== was) cx.notify(); })
       .child(line1)
       .child(line2)
+      .child(line3)
       .when(Boolean(mergedLine), (el) => el.child(mergedLine))
       .when(expanded, (el) => el.child(this.renderExpanded(t, c, i, agent, tilde)))
       .when(confirming, (el) => el.child(this.renderConfirm(t, c, i, there)))
